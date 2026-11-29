@@ -185,7 +185,7 @@ ace:
     repic: |-
       Make sure you review #[epic] for related work first and leave notes on the appropriate epic/phase bead(s) if necessary.
     repr: |-
-      #[rep] #research %m:@xlarge $1
+      Make sure your report is concise, easy to understand, and contains great visuals. #research %m:@xlarge $1
     res: |-
       Can you do some research to help me $1?
     rs: |-
