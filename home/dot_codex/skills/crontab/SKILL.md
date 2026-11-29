@@ -104,7 +104,9 @@ affected machine (or `cronctl apply <machine>...` from any machine).
 - The repo is public: no secrets in a job. Reference encrypted files by path only.
 - Schedules run in each machine's local time: athena and the Mac use New York, apollo
   uses UTC.
-- Time-of-day jobs on `mac` may be skipped while it sleeps.
+- Mac jobs do not run while the Mac sleeps. When cron starts a job during a dark wake
+  (Power Nap or a maintenance wake), cronrun logs `skipped <job>: macOS dark wake` and
+  exits 0. A roost closed-lid hold is a full wake, so jobs run then.
 - Different behaviour on two machines means two jobs; there are no per-machine
   overrides.
 - `cron.retire:` is a temporary migration aid listing legacy lines that sync removes.

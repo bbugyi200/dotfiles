@@ -16,7 +16,7 @@
 #   <job>.lock.d/            mkdir overlap guard where flock is missing (macOS) #
 #                                                                               #
 # Test hooks: CRONRUN_LOCK_IMPL (flock|mkdir), CRONRUN_LOG_MAX_BYTES,           #
-# CRONRUN_OS, CRONRUN_RUN_USER_DIR, CRONRUN_X11_DIR.                            #
+# CRONRUN_OS, CRONRUN_PMSET, CRONRUN_RUN_USER_DIR, CRONRUN_X11_DIR.             #
 #################################################################################
 
 cronrun_usage() {
@@ -37,7 +37,10 @@ The command runs under `bash -c` with stdin from /dev/null. Its output is
 appended to ~/.local/state/cron/<job>.log between timestamped start and end
 lines, and ~/.local/state/cron/<job>.status records the latest run. When an
 earlier run of the same job still holds the lock, this run logs one
-"skipped" line and exits 0.
+"skipped" line and exits 0. On macOS, a job that cron starts during a dark
+wake (Power Nap or a maintenance wake) is skipped the same way: one log
+line and exit 0, with no lock and no status file. A roost closed-lid hold
+is a full wake, so the job runs.
 
 cronrun is silent on success. On failure it prints a one-line summary and the
 last 40 lines of this run's log to stderr (so cron mails them), then exits
@@ -55,18 +58,18 @@ Optional Arguments
 ------------------
 --dry-run
     Resolve the environment exactly as a real run would, print PATH, the
-    runtime variables, and where the command's first word resolves, then exit
-    non-zero if it does not resolve. Never runs the command, takes no lock,
-    and writes no log or status file.
+    runtime variables, the macOS wake state, and where the command's first
+    word resolves, then exit non-zero if it does not resolve. Never runs the
+    command, takes no lock, and writes no log or status file.
 
 -h | --help
     View this help message.
 
 Exit Status
 -----------
-The job's own exit code; 0 for a skipped overlap; 1 when cronrun itself
-fails; 2 for a usage error. --dry-run exits 1 when the first word does not
-resolve.
+The job's own exit code; 0 for a skipped overlap or dark wake; 1 when
+cronrun itself fails; 2 for a usage error. --dry-run exits 1 when the first
+word does not resolve.
 
 Examples
 --------
@@ -298,6 +301,30 @@ cronrun_runtime_env() {
   fi
 }
 
+# Sets cronrun_wake to full|dark|unknown and cronrun_wake_caps to the
+# capabilities string (or empty). Dark only when Darwin reports a
+# capabilities line that lacks Graphics. Fail open otherwise: a missing
+# pmset, a non-zero exit, no capabilities line, or a non-Darwin OS is
+# not dark and never runs pmset on Linux.
+cronrun_wake_state() {
+  local os pmset out line
+  cronrun_wake=unknown
+  cronrun_wake_caps=
+  os="${CRONRUN_OS:-$(uname -s)}"
+  [ "${os}" = Darwin ] || return 0
+  pmset="${CRONRUN_PMSET:-pmset}"
+  out="$("${pmset}" -g systemstate 2>/dev/null)" || return 0
+  line="$(printf '%s\n' "${out}" | grep 'Current System Capabilities are:' | head -n 1)" ||
+    return 0
+  [ -n "${line}" ] || return 0
+  cronrun_wake_caps="${line#*Current System Capabilities are:}"
+  cronrun_wake_caps="$(cronrun_trim "${cronrun_wake_caps}")"
+  case "${cronrun_wake_caps}" in
+  *Graphics*) cronrun_wake=full ;;
+  *) cronrun_wake=dark ;;
+  esac
+}
+
 #############################
 #  --dry-run                #
 #############################
@@ -374,6 +401,11 @@ cronrun_dry_run_report() {
   cronrun_describe_var XDG_RUNTIME_DIR
   cronrun_describe_var DBUS_SESSION_BUS_ADDRESS
   cronrun_describe_var DISPLAY
+  if [ -n "${cronrun_wake_caps}" ]; then
+    printf 'wake: %s (%s)\n' "${cronrun_wake}" "${cronrun_wake_caps}"
+  else
+    printf 'wake: %s\n' "${cronrun_wake}"
+  fi
   printf 'log: %s\n' "${cronrun_log}"
   printf 'status: %s\n' "${cronrun_status}"
 
@@ -438,6 +470,8 @@ cronrun_lock_dir="${cronrun_state_dir}/${cronrun_job}.lock.d"
 cronrun_log_max_bytes="${CRONRUN_LOG_MAX_BYTES:-1048576}"
 cronrun_lock_held=
 cronrun_lock_holder=
+cronrun_wake=unknown
+cronrun_wake_caps=
 cronrun_started=0
 cronrun_finished=0
 cronrun_start_iso=
@@ -450,6 +484,11 @@ PATH="$(cronrun_baseline_path)"
 if [ "${cronrun_dry_run}" = 0 ]; then
   mkdir -p "${cronrun_state_dir}" ||
     cronrun_die "cannot create the state directory ${cronrun_state_dir}"
+  cronrun_wake_state
+  if [ "${cronrun_wake}" = dark ]; then
+    cronrun_log_line "skipped ${cronrun_job}: macOS dark wake (capabilities: ${cronrun_wake_caps})"
+    exit 0
+  fi
   cronrun_install_traps
 
   cronrun_lock
@@ -505,6 +544,7 @@ export PATH
 cronrun_runtime_env
 
 if [ "${cronrun_dry_run}" = 1 ]; then
+  cronrun_wake_state
   cronrun_dry_run_report
   exit $?
 fi

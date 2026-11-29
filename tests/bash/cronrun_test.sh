@@ -25,6 +25,13 @@ function set_up() {
   RUN_LOG_MAX="1048576"
   RUN_ENV=()
   RUN_STDIN="/dev/null"
+  write_pmset 'printf "%s\n" "Current System Capabilities are: CPU Graphics Audio Network"'
+}
+
+function write_pmset() {
+  RUN_PMSET="${TEST_TMP}/pmset"
+  printf '%s\n' '#!/bin/sh' "$1" >"${RUN_PMSET}"
+  chmod +x "${RUN_PMSET}"
 }
 
 function tear_down() {
@@ -43,6 +50,7 @@ function build_cronrun_cmd() {
     CRONRUN_X11_DIR="${SOCK_DIR}/x11"
     CRONRUN_LOCK_IMPL="${RUN_LOCK_IMPL}"
     CRONRUN_LOG_MAX_BYTES="${RUN_LOG_MAX}"
+    CRONRUN_PMSET="${RUN_PMSET}"
     ${RUN_ENV[@]+"${RUN_ENV[@]}"}
     "${BASH}" "${SCRIPT}"
   )
@@ -411,4 +419,97 @@ function test_usage_errors_exit_2_without_running() {
   run_cronrun --help
   assert_same "0" "${RC}"
   assert_contains "usage: cronrun [-h] [--dry-run] <job> <command>" "$(cat "${OUT_FILE}")"
+}
+
+function test_a_dark_wake_skips_without_running_or_locking() {
+  write_pmset 'printf "%s\n" "Current System Capabilities are: CPU Network"'
+
+  run_cronrun demo-job 'touch "$HOME/ran"'
+
+  assert_same "0" "${RC}"
+  assert_empty "$(cat "${OUT_FILE}")"
+  assert_empty "$(cat "${ERR_FILE}")"
+  assert_file_not_exists "${TEST_HOME}/ran"
+  assert_file_not_exists "${STATE_DIR}/demo-job.status"
+  assert_contains "skipped demo-job: macOS dark wake (capabilities: CPU Network)" \
+    "$(cat "${STATE_DIR}/demo-job.log")"
+}
+
+function test_a_full_wake_runs_normally() {
+  run_cronrun demo-job 'touch "$HOME/ran"'
+
+  assert_same "0" "${RC}"
+  assert_file_exists "${TEST_HOME}/ran"
+  assert_same "0" "$(status_value exit)"
+  assert_not_contains "dark wake" "$(cat "${STATE_DIR}/demo-job.log")"
+}
+
+function test_a_missing_pmset_fails_open_and_runs() {
+  RUN_PMSET="${TEST_TMP}/missing-pmset"
+
+  run_cronrun demo-job 'touch "$HOME/ran"'
+
+  assert_same "0" "${RC}"
+  assert_file_exists "${TEST_HOME}/ran"
+}
+
+function test_a_failing_pmset_fails_open_and_runs() {
+  write_pmset 'exit 1'
+
+  run_cronrun demo-job 'touch "$HOME/ran"'
+
+  assert_same "0" "${RC}"
+  assert_file_exists "${TEST_HOME}/ran"
+}
+
+function test_garbage_pmset_output_fails_open_and_runs() {
+  write_pmset 'printf "%s\n" "not a capabilities line"'
+
+  run_cronrun demo-job 'touch "$HOME/ran"'
+
+  assert_same "0" "${RC}"
+  assert_file_exists "${TEST_HOME}/ran"
+}
+
+function test_linux_never_invokes_pmset() {
+  RUN_OS="Linux"
+  write_pmset 'touch "$CRONRUN_PMSET.called"; printf "%s\n" "Current System Capabilities are: CPU Network"'
+
+  run_cronrun demo-job 'touch "$HOME/ran"'
+
+  assert_same "0" "${RC}"
+  assert_file_exists "${TEST_HOME}/ran"
+  assert_file_not_exists "${RUN_PMSET}.called"
+}
+
+function test_a_dark_wake_skips_before_the_overlap_guard() {
+  start_blocking_run
+  write_pmset 'printf "%s\n" "Current System Capabilities are: CPU Network"'
+
+  run_cronrun demo-job 'touch "$HOME/second-ran"'
+  finish_blocking_run
+
+  assert_same "0" "${RC}"
+  assert_empty "$(cat "${ERR_FILE}")"
+  assert_file_not_exists "${TEST_HOME}/second-ran"
+  assert_contains "skipped demo-job: macOS dark wake (capabilities: CPU Network)" \
+    "$(cat "${STATE_DIR}/demo-job.log")"
+  assert_not_contains "still holds the lock" "$(cat "${STATE_DIR}/demo-job.log")"
+  assert_same "0" "${BG_RC}"
+}
+
+function test_dry_run_prints_the_wake_line() {
+  run_cronrun --dry-run demo-job 'true'
+  assert_same "0" "${RC}"
+  assert_contains "wake: full (CPU Graphics Audio Network)" "$(cat "${OUT_FILE}")"
+
+  write_pmset 'printf "%s\n" "Current System Capabilities are: CPU Network"'
+  run_cronrun --dry-run demo-job 'true'
+  assert_same "0" "${RC}"
+  assert_contains "wake: dark (CPU Network)" "$(cat "${OUT_FILE}")"
+
+  write_pmset 'exit 1'
+  run_cronrun --dry-run demo-job 'true'
+  assert_same "0" "${RC}"
+  assert_contains "wake: unknown" "$(cat "${OUT_FILE}")"
 }
