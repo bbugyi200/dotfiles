@@ -17,8 +17,10 @@ reachable from each other over SSH via that tailnet.
 | `apollo`  | `apollo`             | Linux | `bryan`  | DigitalOcean rendezvous server |
 | `mac`     | `kellys-macbook-pro` | macOS | `bbugyi` | Kelly's MacBook Pro            |
 
-- The MacBook (`mac`) is offline unless it is powered on with its lid open. Treat SSH to
-  it as best-effort and expect connection timeouts otherwise.
+- The MacBook (`mac`) is offline unless its lid is open or a roost session is active
+  (roost keeps it awake with the lid closed for a bounded time). Check with
+  `ssh mac zsh -lc 'roost status --json'` (`active`, `session.remaining_seconds`); treat
+  SSH to it as best-effort otherwise and expect connection timeouts.
 - `apollo` is also reachable at its DigitalOcean public IP through the `apollo-do`
   alias, which keeps working when Tailscale is down.
 - `cronctl` names machines by these SSH aliases; see [[crontab.md]] before reading or
