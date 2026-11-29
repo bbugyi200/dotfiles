@@ -235,13 +235,21 @@ copy:
       template: "the ^{block_id} task in the {path} file"
 
 # Property-card cabinets (bob-ledger-tools; "Defaults" in bob-plugins
-# docs/cabinets.md). Every cabinet starts closed the first time a note shows
-# in a session. Map a card type (or `all`) to cabinets (or `all`) and `open`
-# or `closed`. The most specific entry wins, and a card-type entry beats an
-# `all` one. bob-cli ignores this block.
+# docs/cabinets.md). Cabinets start closed; a manual toggle always wins for
+# the session. `{ open_up_to: N }` opens a cabinet on its first paint in a
+# session iff its header count is 1..N, and the choice holds for that session.
+# Unknown counts stay closed. The most specific entry wins, and a matched rule
+# is final. Never use `all: { all: ... }`. bob-cli ignores this block.
 cabinets:
+  all:
+    areas: { open_up_to: 5 }
+    projects: { open_up_to: 5 } # counts open projects; the Closed fold is excluded
+    notebooks: { open_up_to: 5 }
+    albums: { open_up_to: 5 }
+    prose: { open_up_to: 5 }
+    records: { open_up_to: 5 }
   album:
-    schema: open
+    schema: open # Bryan's existing choice, unchanged
 
 # `bob plugins sync` deploys only these plugin ids. Add a new bob-plugins
 # plugin here before running the sync, or the sync skips it (and refuses it
