@@ -535,6 +535,36 @@ LC_ALL=C pmset -g batt
 tmux source-file ~/.config/tmux/tmux.conf
 ```
 
+## tmux roost
+
+During a [roost](https://github.com/bbugyi200/roost) closed-lid session, the Mac's tmux
+status bar shows a bird glyph and the time left between `mem` and the battery, so the
+right side reads `… cpu 54% mem 86% 󱗆 1:42 󰂀 72%`. `~/bin/tmux_roost` reads the one-line
+status that roost's daemon rewrites every 5 s at `/var/run/roost/status` (`off`, or
+`on <remaining_s> <ends_at_epoch> <normal|ending|problem>`) and prints nothing when
+there is no session, roost is not installed, or the line does not parse.
+
+| State      | Meaning                              | tmux (exact)                                      |
+| ---------- | ------------------------------------ | ------------------------------------------------- |
+| dim bird   | session running                      | ` #[fg=#828bb8]<bird> #[default]1:42#[default]`   |
+| amber bird | 10 minutes or less left, or `ending` | ` #[fg=#ffc777]<bird> 0:08#[default]`             |
+| red pill   | the daemon reports a `problem`       | ` #[fg=white,bg=red,bold] <bird> 1:42 #[default]` |
+
+The time left is `ends_at_epoch - now`, rounded down to the minute and clamped at
+`0:00`, so a stale file counts down instead of freezing. With no session the script
+forks nothing; during one it forks a single `date +%s`. The glyph is nf-md-bird
+(U+F15C6), which kitty's bundled `SymbolsNerdFontMono` includes. The status-right
+reserve (36 columns) counts the worst-case roost pill, so `cpu`/`mem` survive narrow
+clients during a session.
+
+roost's preferences live in `~/.config/roost/config.toml` (Mac only). Every key there is
+commented out at its default; `roost config show` prints each value and its source.
+
+```sh
+~/bin/tmux_roost
+cat /var/run/roost/status
+```
+
 ## Deleting things under `/tmp`
 
 On `athena`, `/tmp` is a **32G tmpfs** — RAM-backed, shared by every numbered sase

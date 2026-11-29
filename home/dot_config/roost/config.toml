@@ -1,0 +1,24 @@
+# roost configuration · every key optional · flags override per session
+# `roost config show` prints each value and its source
+# see https://github.com/bbugyi200/roost/blob/main/docs/configuration.md
+#
+# Every key below is commented out at its default, so this file parses as
+# empty. Uncomment a line to change it.
+#
+# max_duration and min_floor take effect only after re-running
+# `roost install`, which copies them into the root-owned policy.
+
+# default_duration   = "2h"
+# default_floor      = 20        # percent; enforced on battery only
+# max_duration       = "8h"      # caps a session and every extend; root-enforced
+# min_floor          = 10        # hard minimum; root-enforced
+# warn_before        = "10m"
+# warn_floor_gap     = 5         # warn at floor + 5%
+# thermal_stop       = "serious" # 2 min at serious, immediately at critical
+# max_battery_temp_c = 42.0
+# lid_close_sound    = true
+
+# [hooks]                        # run by Roost.app as you, 5 s each, before sleep
+# on_start = ""
+# on_warn  = ""
+# on_stop  = ""

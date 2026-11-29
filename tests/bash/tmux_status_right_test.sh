@@ -4,8 +4,8 @@
 # Regression tests for the tmux status-right CPU/memory/battery guarantee.    #
 #                                                                               #
 # The right side of the tmux status bar must end with the full                 #
-# `cpu N% mem N% <battery>` readout whenever the client is wider than          #
-# status-left plus about 27 columns.                                           #
+# `cpu N% mem N% [<roost>] <battery>` readout whenever the client is wider     #
+# than status-left plus about 36 columns.                                      #
 # Lower-priority right-side text (Pomodoro, ping, hostname) gives way first,   #
 # elided from the left with a "…" marker.                                       #
 #                                                                               #
@@ -17,7 +17,8 @@
 # `tmux_load_avg` stub keeps the real script's `#[…]` markup shape so style    #
 # markup crosses the trim point, just like production. The `tmux_battery`      #
 # stub prints the default dim battery segment unless FAKE_BATTERY says         #
-# otherwise; an empty FAKE_BATTERY models a host without a battery.            #
+# otherwise; an empty FAKE_BATTERY models a host without a battery. The        #
+# `tmux_roost` stub prints FAKE_ROOST, empty by default (no roost session).    #
 #################################################################################
 
 TMUX_CONF="${PWD}/home/dot_config/tmux/tmux.conf"
@@ -76,6 +77,12 @@ printf '%s' "${FAKE_BATTERY-${DEFAULT}}"
 EOF
   chmod +x "${FAKE_BIN}/tmux_battery"
 
+  cat > "${FAKE_BIN}/tmux_roost" <<'EOF'
+#!/bin/bash
+printf '%s' "${FAKE_ROOST:-}"
+EOF
+  chmod +x "${FAKE_BIN}/tmux_roost"
+
   cat > "${FAKE_BIN}/tm-sessions" <<'EOF'
 #!/bin/bash
 printf '%s' '[sase]'
@@ -84,10 +91,12 @@ EOF
 
   export FAKE_POMODORO="${DEFAULT_POMODORO}"
   unset FAKE_BATTERY
+  FAKE_ROOST=''
 }
 
 BATTERY_70=$'\xf3\xb0\x82\x80'
 BATTERY_SUFFIX="cpu 40% mem 65% ${BATTERY_70} 72%"
+ROOST_BIRD=$'\xf3\xb1\x97\x86'
 
 function tear_down() {
   tmux -L "${OUTER_SOCKET}" kill-server 2>/dev/null || true
@@ -114,7 +123,7 @@ function render_status_line() {
 
   local inner_cmd="tmux -L ${INNER_SOCKET} -f '${TMUX_CONF}' new-session -s t -n one 'sleep 60' \\; new-window -n two 'sleep 60' \\; new-window -n three 'sleep 60'"
   env -u TMUX HOME="${FAKE_HOME}" PATH="${FAKE_BIN}:${PATH}" FAKE_POMODORO="${FAKE_POMODORO}" \
-    "${battery_assign[@]}" \
+    FAKE_ROOST="${FAKE_ROOST:-}" "${battery_assign[@]}" \
     tmux -L "${OUTER_SOCKET}" -f /dev/null new-session -d -x "${width}" -y 6 "${inner_cmd}" 2>/dev/null
 
   local line=""
@@ -246,9 +255,45 @@ EOF
   chmod +x "${FAKE_BIN}/tmux_load_avg"
 
   local width line
-  for width in 40 60 87 88 120; do
+  for width in 40 60 87 88 96 97 120; do
     line="$(render_status_line "${width}" '10%')"
     assert_contains "cpu 100% mem 100%" "${line}"
     assert_ends_with "cpu 100% mem 100%  ${alert} 10%" "width ${width}: ${line}"
+  done
+}
+
+function test_roost_session_sits_between_mem_and_battery() {
+  require_tmux || return 0
+  FAKE_POMODORO="${DEFAULT_POMODORO}"
+  FAKE_ROOST=" #[fg=#828bb8]${ROOST_BIRD} #[default]1:42#[default]"
+
+  local line
+  line="$(render_status_line 285 '1:42')"
+
+  assert_contains "cpu 40% mem 65% ${ROOST_BIRD} 1:42 ${BATTERY_70} 72%" "${line}"
+  assert_ends_with \
+    "Kellys-MacBook-Pro.local cpu 40% mem 65% ${ROOST_BIRD} 1:42 ${BATTERY_70} 72%" \
+    "${line}"
+}
+
+function test_worst_case_readout_with_roost_pill_survives_narrow_widths() {
+  require_tmux || return 0
+  FAKE_POMODORO="${DEFAULT_POMODORO}"
+
+  local alert=$'\xf3\xb0\x82\x83'
+  FAKE_BATTERY=" #[fg=white,bg=red,bold] ${alert} 10% #[default]"
+  FAKE_ROOST=" #[fg=white,bg=red,bold] ${ROOST_BIRD} 8:00 #[default]"
+
+  cat > "${FAKE_BIN}/tmux_load_avg" <<'EOF'
+#!/bin/bash
+printf '%s' ' #[fg=#828bb8]cpu #[fg=#ff757f]100% #[fg=#828bb8]mem #[default]100%#[default]'
+EOF
+  chmod +x "${FAKE_BIN}/tmux_load_avg"
+
+  local width line
+  for width in 40 60 87 88 96 97 120; do
+    line="$(render_status_line "${width}" '10%')"
+    assert_contains "cpu 100% mem 100%  ${ROOST_BIRD} 8:00   ${alert} 10%" "${line}"
+    assert_ends_with "cpu 100% mem 100%  ${ROOST_BIRD} 8:00   ${alert} 10%" "width ${width}: ${line}"
   done
 }

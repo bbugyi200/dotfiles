@@ -1,0 +1,204 @@
+#!/bin/bash
+
+##############################################################################
+#  Print the roost closed-lid session, formatted for the tmux status line.   #
+#                                                                            #
+#  roost's root daemon rewrites one line to /var/run/roost/status every 5 s: #
+#    off                                                                     #
+#    on <remaining_s> <ends_at_epoch> <normal|ending|problem>                #
+#  for example `on 6120 1795990000 normal`. During a session this prints a   #
+#  bird glyph and the time left as `h:mm`, carrying its own leading space    #
+#  and tmux style markup -- " #[fg=#828bb8]<bird> #[default]1:42#[default]"  #
+#  -- so tmux.conf can put `#(tmux_roost)` right before `#(tmux_battery)`    #
+#  and render `mem 86% <bird> 1:42 <glyph> 72%`. With no session (`off`),    #
+#  no status file (roost not installed; athena, apollo), an unreadable       #
+#  file, or a line that does not parse, this prints nothing, so the bar      #
+#  stays exactly as it is.                                                   #
+#                                                                            #
+#  Three states, by tmux_battery's rule: color means something is            #
+#  happening or needs attention; calm states stay dim:                       #
+#    normal        dim bird glyph, e.g. dim `<bird> 1:42`                    #
+#    ending soon   amber bird,     e.g. amber `<bird> 0:08`                  #
+#    problem       red pill,       e.g. ` <bird> 1:42 `                      #
+#  Ending soon means `WARN_AT=600` seconds (10 minutes, roost's default      #
+#  `warn_before`) or less left, inclusive, or the `ending` field (the end    #
+#  transaction is running right now). `problem` wins over ending soon.       #
+#                                                                            #
+#  The time left is `ends_at_epoch - now`, clamped at 0, so a stale file     #
+#  (a dead daemon) counts down to `0:00` instead of freezing. If the clock   #
+#  cannot be read it falls back to `remaining_s`. Minutes round down, like   #
+#  roost's own countdown, and under an hour it shows `0:42`.                 #
+#                                                                            #
+#  tmux runs this every `status-interval` (2s). Without a session it forks   #
+#  nothing: the `read` builtin reads the status file. During a session it    #
+#  forks exactly one `date +%s`, since Bash 3.2 has no builtin clock. It     #
+#  deliberately does not source ~/lib/bugyi.sh. `ROOST_STATUS_FILE`          #
+#  overrides the status file path (the tests use it).                        #
+#                                                                            #
+#  This must also run under the Mac's `/bin/bash` 3.2, so it avoids          #
+#  `\u`/`\U` escapes, associative arrays, `mapfile`/`readarray`,             #
+#  `${x,,}`/`${x^^}`, `local -n`, `EPOCHSECONDS`, `printf '%(...)T'`,        #
+#  `;&`/`;;&`, and negative array subscripts. The glyph uses `\x` byte       #
+#  escapes, as in tmux_battery.                                              #
+##############################################################################
+
+set -e
+
+readonly STYLE_LABEL='fg=#828bb8'
+readonly STYLE_WARN='fg=#ffc777'
+readonly STYLE_PILL='fg=white,bg=red,bold'
+
+# Amber at this many seconds left or fewer (roost's default `warn_before`).
+readonly WARN_AT=600
+
+readonly DEFAULT_STATUS_FILE='/var/run/roost/status'
+
+# nf-md-bird, U+F15C6 (UTF-8 f3 b1 97 86). Verified present in the Symbols
+# Nerd Font Mono (Nerd Fonts 3.3.0) bundled with kitty 0.47.0, which is what
+# the Mac's kitty renders Nerd Font glyphs with.
+readonly BIRD=$'\xf3\xb1\x97\x86'
+
+function usage() {
+  cat <<EOM
+usage: $(basename "$0") [-h]
+
+Print the roost closed-lid session, decorated for the tmux status line as
+tmux style markup: " #[fg=#828bb8]<bird> #[default]1:42#[default]". The
+segment sits right before the battery, after \`cpu\`/\`mem\`. It reads the
+one-line status that roost's daemon writes to ${DEFAULT_STATUS_FILE} and
+prints nothing when there is no session (\`off\`) or the file is missing,
+unreadable, or malformed, so those bars stay unchanged.
+
+States
+-------
+normal                dim bird glyph, e.g. " <bird> 1:42"
+ending soon           amber bird, e.g. amber " <bird> 0:08"
+problem               red pill, e.g. " <bird> 1:42 "
+
+Ending soon means 10 minutes or less left, or the end transaction is
+running (\`ending\`). The time left is \`h:mm\` (\`0:42\` under an hour), counted
+down from the session's end time and clamped at \`0:00\`.
+
+Environment
+-----------
+ROOST_STATUS_FILE
+    Read this status file instead of ${DEFAULT_STATUS_FILE}.
+
+Optional Arguments
+------------------
+-h | --help
+    View this help message.
+
+Examples
+--------
+tmux_roost     # ' #[fg=#828bb8]<bird> #[default]1:42#[default]'
+tmux_roost     # '' when no roost session is running
+EOM
+}
+
+function run() {
+  if [[ -n "$1" ]]; then
+    case "$1" in
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    *)
+      printf 'error: unrecognized argument: %s\n\n' "$1" >&2
+      usage >&2
+      exit 2
+      ;;
+    esac
+  fi
+
+  local line=''
+  read_status_line "${ROOST_STATUS_FILE:-${DEFAULT_STATUS_FILE}}" || return 0
+
+  local remaining_s='' ends_at='' kind=''
+  parse_status "${line}" || return 0
+
+  local now='' remaining="${remaining_s}"
+  now="$(date +%s 2> /dev/null)" || now=''
+  if parse_uint "${now}"; then
+    remaining=$((ends_at - REPLY))
+  fi
+  ((remaining > 0)) || remaining=0
+
+  render_segment "${kind}" "${remaining}"
+}
+
+# Populate `line` in the caller's scope (`run`'s local) with the status
+# file's first line. The `read` builtin does the reading, so the common
+# no-session path forks nothing. Returns non-zero, quietly, when the file is
+# missing or unreadable.
+function read_status_line() {
+  local path="$1"
+
+  IFS= read -r line 2> /dev/null < "${path}" || [[ -n "${line}" ]]
+}
+
+# Populate `remaining_s`, `ends_at`, and `kind` in the caller's scope from
+# one status line. Returns non-zero for `off` and for anything else outside
+# the `on <remaining_s> <ends_at_epoch> <normal|ending|problem>` grammar.
+function parse_status() {
+  local status_line="$1"
+  local on_pattern='^on ([0-9]{1,12}) ([0-9]{1,12}) (normal|ending|problem)$'
+
+  [[ "${status_line}" =~ ${on_pattern} ]] || return 1
+
+  # parse_uint's own match overwrites BASH_REMATCH, so copy the fields first.
+  local remaining_field="${BASH_REMATCH[1]}"
+  local ends_at_field="${BASH_REMATCH[2]}"
+  local kind_field="${BASH_REMATCH[3]}"
+
+  parse_uint "${remaining_field}" || return 1
+  remaining_s="${REPLY}"
+  parse_uint "${ends_at_field}" || return 1
+  ends_at="${REPLY}"
+  kind="${kind_field}"
+}
+
+# Sets REPLY to the parsed value rather than printing it, so callers do not
+# fork a subshell per call. Base 10 even with leading zeros.
+function parse_uint() {
+  local raw="$1"
+
+  [[ "${raw}" =~ ^[[:space:]]*([0-9]+)[[:space:]]*$ ]] || return 1
+
+  REPLY="$((10#${BASH_REMATCH[1]}))"
+}
+
+# Pure formatter: given the kind (`normal`, `ending`, `problem`) and the
+# whole seconds left, render the tmux status markup. Prints nothing for an
+# empty or unknown kind or a seconds value that is not a whole number.
+function render_segment() {
+  local kind="$1" seconds="$2"
+
+  [[ -n "${kind}" && -n "${seconds}" ]] || return 0
+
+  parse_uint "${seconds}" || return 0
+  local secs="${REPLY}"
+
+  local hours=$((secs / 3600))
+  local minutes=$(((secs % 3600) / 60))
+
+  case "${kind}" in
+  problem)
+    printf ' #[%s] %s %d:%02d #[default]' "${STYLE_PILL}" "${BIRD}" "${hours}" "${minutes}"
+    ;;
+  ending)
+    printf ' #[%s]%s %d:%02d#[default]' "${STYLE_WARN}" "${BIRD}" "${hours}" "${minutes}"
+    ;;
+  normal)
+    if ((secs <= WARN_AT)); then
+      printf ' #[%s]%s %d:%02d#[default]' "${STYLE_WARN}" "${BIRD}" "${hours}" "${minutes}"
+    else
+      printf ' #[%s]%s #[default]%d:%02d#[default]' "${STYLE_LABEL}" "${BIRD}" "${hours}" "${minutes}"
+    fi
+    ;;
+  esac
+}
+
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+  run "$@"
+fi

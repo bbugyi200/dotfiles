@@ -15,6 +15,9 @@ tags
 .config/systemd/user/bob-ref-intake.service
 .config/systemd/user/bob-ref-intake.timer
 {{ end }}
+{{ if ne .chezmoi.os "darwin" }}
+.config/roost
+{{ end }}
 {{ if and (ne .chezmoi.hostname "athena") (ne .chezmoi.hostname "Kellys-MacBook-Pro") }}
 .cargo/config.toml
 {{ end }}
