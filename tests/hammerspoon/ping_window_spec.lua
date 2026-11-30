@@ -77,13 +77,13 @@ end
 describe("Hammerspoon ping window shared constants", function()
 	it("matches the tmux_ping contract values", function()
 		assert.equals("8.8.8.8", ping_window.TARGET)
-		assert.equals(2, ping_window.INTERVAL_SECONDS)
+		assert.equals(10, ping_window.INTERVAL_SECONDS)
 		assert.equals(30, ping_window.DEFAULT_WINDOW_SIZE)
 		assert.equals(3, ping_window.MIN_WINDOW_SIZE)
 		assert.equals(99, ping_window.MAX_WINDOW_SIZE)
 		assert.equals(".config/ping_window/config", ping_window.CONFIG_RELATIVE_PATH)
 		assert.equals(6, ping_window.HANDOFF_SECONDS)
-		assert.equals(6, ping_window.STALE_SECONDS)
+		assert.equals(15, ping_window.STALE_SECONDS)
 		assert.equals(3, ping_window.OFFLINE_AFTER_FAILURES)
 		assert.equals("/sbin/ping", ping_window.PING_PATH)
 		assert.same({ "-n", "-q", "-c", "1", "-W", "500", "8.8.8.8" }, ping_window.PING_ARGS)
@@ -253,16 +253,16 @@ describe("Hammerspoon ping window append", function()
 
 	it("appends inside the gap window and resets past it", function()
 		local state = { heartbeat = 100, producer = "tmux", sampled = 100, results = "11" }
-		assert.equals("111", ping_window.append_sample(state, true, 160))
-		assert.equals("110", ping_window.append_sample(state, false, 160))
-		assert.equals("1", ping_window.append_sample(state, true, 161))
-		assert.equals("0", ping_window.append_sample(state, false, 161))
+		assert.equals("111", ping_window.append_sample(state, true, 400))
+		assert.equals("110", ping_window.append_sample(state, false, 400))
+		assert.equals("1", ping_window.append_sample(state, true, 401))
+		assert.equals("0", ping_window.append_sample(state, false, 401))
 	end)
 
 	it("derives the gap threshold from the window size", function()
 		local state = { heartbeat = 100, producer = "tmux", sampled = 100, results = "11" }
-		assert.equals("111", ping_window.append_sample(state, true, 140, 20))
-		assert.equals("1", ping_window.append_sample(state, true, 141, 20))
+		assert.equals("111", ping_window.append_sample(state, true, 300, 20))
+		assert.equals("1", ping_window.append_sample(state, true, 301, 20))
 	end)
 
 	it("trims to the newest 30 samples by default", function()
@@ -306,11 +306,11 @@ describe("Hammerspoon ping window summarize and classify", function()
 		assert.equals("offline", ping_window.classify(string.rep("0", 20), now, now))
 	end)
 
-	it("treats a window older than 6 seconds as stale", function()
+	it("treats a window older than 15 seconds as stale", function()
 		local now = 1759680010
-		assert.equals("online", ping_window.classify(string.rep("1", 20), now - 6, now))
-		assert.equals("stale", ping_window.classify(string.rep("1", 20), now - 7, now))
-		assert.equals("stale", ping_window.classify(string.rep("1", 20), 1759680002, 1759680010))
+		assert.equals("online", ping_window.classify(string.rep("1", 20), now - 15, now))
+		assert.equals("stale", ping_window.classify(string.rep("1", 20), now - 16, now))
+		assert.equals("stale", ping_window.classify(string.rep("1", 20), 1759680002, 1759680018))
 		assert.equals("stale", ping_window.classify("", now, now))
 	end)
 end)
@@ -399,7 +399,7 @@ describe("Hammerspoon ping window presentation", function()
 			},
 			{
 				results = string.rep("1", 30),
-				sampled = now - 7,
+				sampled = now - 16,
 				tier = "stale",
 				title = NBSP .. "◌" .. " " .. "30/30" .. NBSP,
 				roles = full_roles,
@@ -443,7 +443,7 @@ describe("Hammerspoon ping window presentation", function()
 		local header = find_row(presentation.menu, "header")
 		assert.equals("✓ Online", concat_segments(header.segments))
 		local summary = find_row(presentation.menu, "summary")
-		assert.equals("30 of 30 pings answered (100%) · last 60 s", concat_segments(summary.segments))
+		assert.equals("30 of 30 pings answered (100%) · last 300 s", concat_segments(summary.segments))
 	end)
 
 	it("renders an empty window with a dashed count", function()
@@ -460,7 +460,7 @@ describe("Hammerspoon ping window presentation", function()
 			{ results = "000" .. string.rep("1", 25) .. "01", sampled = now, label = "Packet loss", glyph = "✓" },
 			{ results = string.rep("1", 29) .. "0", sampled = now, label = "Ping failed", glyph = "✗" },
 			{ results = string.rep("1", 27) .. "000", sampled = now, label = "Offline", glyph = "✗" },
-			{ results = string.rep("1", 30), sampled = now - 7, label = "No recent pings", glyph = "◌" },
+			{ results = string.rep("1", 30), sampled = now - 16, label = "No recent pings", glyph = "◌" },
 		}
 		for _, case in ipairs(cases) do
 			local state = { heartbeat = now, producer = "hammerspoon", sampled = case.sampled, results = case.results }
@@ -505,14 +505,14 @@ describe("Hammerspoon ping window presentation", function()
 		local presentation = ping_window.presentation(state, now, { window_size = 20 })
 		assert.equals(NBSP .. "✓" .. NBSP, presentation.title)
 		local summary = find_row(presentation.menu, "summary")
-		assert.equals("20 of 20 pings answered (100%) · last 40 s", concat_segments(summary.segments))
+		assert.equals("20 of 20 pings answered (100%) · last 200 s", concat_segments(summary.segments))
 	end)
 
-	it("summarizes the window and spans total times two seconds", function()
+	it("summarizes the window and spans total times ten seconds", function()
 		local now = 1759680010
 		local state = { heartbeat = now, producer = "hammerspoon", sampled = now, results = string.rep("1", 30) }
 		local summary = find_row(ping_window.presentation(state, now, {}).menu, "summary")
-		assert.equals("30 of 30 pings answered (100%) · last 60 s", concat_segments(summary.segments))
+		assert.equals("30 of 30 pings answered (100%) · last 300 s", concat_segments(summary.segments))
 		local empty_summary = find_row(ping_window.presentation(nil, now, {}).menu, "summary")
 		assert.equals("0 of 0 pings answered (–) · last 0 s", concat_segments(empty_summary.segments))
 	end)
@@ -583,7 +583,7 @@ describe("Hammerspoon ping window presentation", function()
 		}, menu_kinds(ping_window.presentation(nil, now, {}).menu))
 		local info = find_row(menu, "info")
 		assert.equals(
-			"Pinging 8.8.8.8 every 2 s · web check when pings fail · shared with tmux",
+			"Pinging 8.8.8.8 every 10 s · web check when pings fail · shared with tmux",
 			concat_segments(info.segments)
 		)
 		local action = find_row(menu, "action")
@@ -604,7 +604,7 @@ describe("ping state v2 contract", function()
 			SLOW_MIN_REPLIES = 3,
 			PING_WAIT_MS = 500,
 			WEB_FRESH_SECONDS = 15,
-			WEB_CHECK_GRACE_SECONDS = 10,
+			WEB_CHECK_GRACE_SECONDS = 18,
 			WEB_TIMEOUT_SECONDS = 8,
 			WEB_CONNECT_TIMEOUT_SECONDS = 6,
 			WEB_RECHECK_SECONDS = 10,
@@ -712,14 +712,14 @@ describe("ping state v2 contract", function()
 
 	it("appends literal samples and RTTs with the same gap boundary without mutating state", function()
 		local state = { sampled = 100, results = "1s0", rtt = { 10, 20, 30, 40, 50 } }
-		assert.equals("s0s", ping_window.append_sample(state, "s", 106, 3))
-		assert.equals("s00", ping_window.append_sample(state, "0", 106, 3))
-		assert.equals("s01", ping_window.append_sample(state, "1", 106, 3))
-		assert.same({ 20, 30, 40, 50, 501 }, ping_window.append_rtt(state, 500.5, 106, 3))
-		assert.same(state.rtt, ping_window.append_rtt(state, nil, 106, 3))
-		assert.equals("s", ping_window.append_sample(state, "s", 107, 3))
-		assert.same({ 501 }, ping_window.append_rtt(state, 500.5, 107, 3))
-		assert.is_nil(ping_window.append_rtt(state, nil, 107, 3))
+		assert.equals("s0s", ping_window.append_sample(state, "s", 130, 3))
+		assert.equals("s00", ping_window.append_sample(state, "0", 130, 3))
+		assert.equals("s01", ping_window.append_sample(state, "1", 130, 3))
+		assert.same({ 20, 30, 40, 50, 501 }, ping_window.append_rtt(state, 500.5, 130, 3))
+		assert.same(state.rtt, ping_window.append_rtt(state, nil, 130, 3))
+		assert.equals("s", ping_window.append_sample(state, "s", 131, 3))
+		assert.same({ 501 }, ping_window.append_rtt(state, 500.5, 131, 3))
+		assert.is_nil(ping_window.append_rtt(state, nil, 131, 3))
 		assert.same({ 10, 20, 30, 40, 50 }, state.rtt)
 		assert.same({ 0 }, ping_window.append_rtt(nil, 0.4, 100))
 		assert.is_nil(ping_window.append_rtt({ results = "", rtt = { 10 } }, nil, 100))
@@ -899,7 +899,7 @@ describe("v2 connectivity presentation", function()
 		local history = find_row(presentation.menu, "history")
 		assert.equals("●◐○" .. string.rep("·", 27) .. "  now", concat_segments(history.segments))
 		assert.equals("slow", history.segments[2].role)
-		assert.equals("2 of 3 pings answered (67%) · last 6 s", row_text(presentation, "summary"))
+		assert.equals("2 of 3 pings answered (67%) · last 30 s", row_text(presentation, "summary"))
 	end)
 
 	it("shows recent web evidence after last ping and expires the row at 301 seconds", function()

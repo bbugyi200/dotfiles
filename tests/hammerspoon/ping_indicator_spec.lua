@@ -554,7 +554,7 @@ describe("Hammerspoon ping indicator startup", function()
 		end
 	end)
 
-	it("creates one menu, one 2 s timer, and an immediate ping task", function()
+	it("creates one menu, one 10 s timer, and an immediate ping task", function()
 		local indicator
 		env, indicator = setup()
 		start_indicator(env, indicator)
@@ -565,7 +565,7 @@ describe("Hammerspoon ping indicator startup", function()
 		assert.equals("BobPingIndicator", menu.autosave_name)
 
 		assert.equals(1, #env.timers)
-		assert.equals(2, env.timers[1].interval)
+		assert.equals(10, env.timers[1].interval)
 		assert.is_true(env.timers[1].started)
 
 		assert.equals(1, #env.tasks)
@@ -612,13 +612,13 @@ describe("Hammerspoon ping indicator startup", function()
 		assert.is_nil(first_count.attributes.backgroundColor)
 
 		for _ = 1, 2 do
-			env.now = env.now + 2
+			env.now = env.now + 10
 			fire_tick(env)
 			complete_latest(env, 2, TIMEOUT_TRANSCRIPT)
 		end
 
 		assert.equals(
-			string.format("%d hammerspoon %d 000 check=%d\n", env.now, env.now, env.now - 4),
+			string.format("%d hammerspoon %d 000 check=%d\n", env.now, env.now, env.now),
 			read_state_file(env)
 		)
 		assert.is_true(title_text(env.menus[1].title):find("✗", 1, true) ~= nil)
@@ -684,7 +684,7 @@ describe("Hammerspoon ping indicator producer loop", function()
 	it("resets the window after a long gap", function()
 		local indicator
 		env, indicator = setup()
-		write_state_file(env, string.format("%d tmux %d 0111\n", env.now - 61, env.now - 61))
+		write_state_file(env, string.format("%d tmux %d 0111\n", env.now - 301, env.now - 301))
 		start_indicator(env, indicator)
 		assert.equals(1, #env.tasks)
 		complete_latest(env, 0, SUCCESS_TRANSCRIPT)
@@ -701,7 +701,7 @@ describe("Hammerspoon ping indicator producer loop", function()
 		assert.equals(1, #env.tasks)
 		assert.is_false(env.tasks[1].terminated)
 
-		env.now = env.now + 6
+		env.now = env.now + 30
 		fire_tick(env)
 		assert.equals(1, #env.tasks)
 		assert.is_true(env.tasks[1].terminated)
@@ -716,11 +716,11 @@ describe("Hammerspoon ping indicator producer loop", function()
 		env, indicator = setup({
 			session_properties = { CGSSessionScreenIsLocked = true, kCGSSessionOnConsoleKey = true },
 		})
-		write_state_file(env, string.format("%d hammerspoon %d 11\n", env.now - 4, env.now - 4))
+		write_state_file(env, string.format("%d hammerspoon %d 11\n", env.now - 10, env.now - 10))
 		start_indicator(env, indicator)
 
 		assert.equals(0, #env.tasks)
-		assert.equals(string.format("%d hammerspoon %d 11\n", env.now, env.now - 4), read_state_file(env))
+		assert.equals(string.format("%d hammerspoon %d 11\n", env.now, env.now - 10), read_state_file(env))
 
 		env.session_properties = { CGSSessionScreenIsLocked = false, kCGSSessionOnConsoleKey = true }
 		env.now = env.now + 2
@@ -820,7 +820,7 @@ describe("Hammerspoon v2 producer", function()
 	it("records slow samples and RTTs, then skips tool errors", function()
 		local indicator
 		env, indicator = setup()
-		write_state_file(env, string.format("%d hammerspoon %d 1 rtt=480\n", env.now - 2, env.now - 2))
+		write_state_file(env, string.format("%d hammerspoon %d 1 rtt=480\n", env.now - 10, env.now - 10))
 		start_indicator(env, indicator)
 		complete_latest(env, 0, SLOW_TRANSCRIPT)
 		assert.equals(string.format("%d hammerspoon %d 1s rtt=480,2100\n", env.now, env.now), read_state_file(env))
@@ -1002,7 +1002,7 @@ describe("Hammerspoon v2 producer", function()
 	it("renders the ICMP-blind incident and slow-link web result without a pill", function()
 		local indicator
 		env, indicator = setup()
-		write_state_file(env, string.format("%d hammerspoon %d %s\n", env.now - 2, env.now - 2, string.rep("0", 29)))
+		write_state_file(env, string.format("%d hammerspoon %d %s\n", env.now - 10, env.now - 10, string.rep("0", 29)))
 		start_indicator(env, indicator)
 		complete_latest(env, 2, TIMEOUT_TRANSCRIPT)
 		assert.is_true(title_text(env.menus[1].title):find("✓ web", 1, true) == nil)
@@ -1033,7 +1033,7 @@ describe("Hammerspoon v2 producer", function()
 	it("walks healthy, ICMP-blind, outage, pill, and recovery states", function()
 		local indicator
 		env, indicator = setup()
-		write_state_file(env, string.format("%d hammerspoon %d %s\n", env.now - 2, env.now - 2, string.rep("1", 30)))
+		write_state_file(env, string.format("%d hammerspoon %d %s\n", env.now - 10, env.now - 10, string.rep("1", 30)))
 		start_indicator(env, indicator)
 		complete_latest(env, 0, SUCCESS_TRANSCRIPT)
 		assert.equals(NBSP .. "✓" .. NBSP, title_text(env.menus[1].title))
@@ -1128,13 +1128,13 @@ describe("Hammerspoon v2 producer", function()
 			env,
 			string.format(
 				"%d hammerspoon %d s0 rtt=480,1200 web=ok,%d,125 check=%d\n",
-				env.now - 2,
+				env.now - 10,
 				sample_at,
 				web_at,
 				web_at
 			)
 		)
-		env.now = env.now + 2
+		env.now = env.now + 9
 		fire_tick(env)
 		assert.equals(
 			string.format(
@@ -1175,7 +1175,7 @@ describe("Hammerspoon v2 producer", function()
 		start_indicator(env, indicator)
 		complete_latest(env, 2, TIMEOUT_TRANSCRIPT)
 		local curl = latest_task(env, "/usr/bin/curl")
-		env.now = env.now + 11
+		env.now = env.now + 19
 		fire_tick(env)
 		assert.is_true(curl.terminated)
 		assert.is_nil(read_state_file(env):find("check=", 1, true))
@@ -1187,7 +1187,7 @@ describe("Hammerspoon v2 producer", function()
 		start_indicator(env, indicator)
 		complete_latest(env, 2, TIMEOUT_TRANSCRIPT)
 		local active_curl = latest_task(env, "/usr/bin/curl")
-		env.now = env.now + 2
+		env.now = env.now + 10
 		fire_tick(env)
 		local active_ping = latest_task(env, "/sbin/ping")
 		start_indicator(env, indicator)
@@ -1249,13 +1249,13 @@ describe("Hammerspoon ping indicator dropdown", function()
 		assert.is_true(items[1].disabled)
 		assert.equals("●" .. string.rep("·", 29) .. "  now", item_title(items[2]))
 		assert.is_true(items[2].disabled)
-		assert.equals("1 of 1 pings answered (100%) · last 2 s", item_title(items[3]))
+		assert.equals("1 of 1 pings answered (100%) · last 10 s", item_title(items[3]))
 		assert.is_true(items[3].disabled)
 		assert.equals("Last reply 18 ms · " .. os.date("%H:%M:%S", env.now), item_title(items[4]))
 		assert.is_true(items[4].disabled)
 		assert.equals("-", items[5].title)
 		assert.equals(
-			"Pinging 8.8.8.8 every 2 s · web check when pings fail · shared with tmux",
+			"Pinging 8.8.8.8 every 10 s · web check when pings fail · shared with tmux",
 			item_title(items[6])
 		)
 		assert.is_true(items[6].disabled)
@@ -1371,7 +1371,7 @@ describe("Hammerspoon ping indicator dropdown", function()
 		local indicator
 		env, indicator = setup()
 		write_config_file(env, "window_size=20\n")
-		write_state_file(env, string.format("%d tmux %d %s\n", env.now - 2, env.now - 2, string.rep("1", 20)))
+		write_state_file(env, string.format("%d tmux %d %s\n", env.now - 10, env.now - 10, string.rep("1", 20)))
 		start_indicator(env, indicator)
 		assert.equals(1, #env.tasks)
 		complete_latest(env, 0, SUCCESS_TRANSCRIPT)
@@ -1387,7 +1387,7 @@ describe("Hammerspoon ping indicator dropdown", function()
 	it("shows just the check mark for a perfect window and restores the count on a miss", function()
 		local indicator
 		env, indicator = setup()
-		write_state_file(env, string.format("%d tmux %d %s\n", env.now - 2, env.now - 2, string.rep("1", 29)))
+		write_state_file(env, string.format("%d tmux %d %s\n", env.now - 10, env.now - 10, string.rep("1", 29)))
 		start_indicator(env, indicator)
 		complete_latest(env, 0, SUCCESS_TRANSCRIPT)
 
@@ -1421,7 +1421,7 @@ describe("Hammerspoon ping indicator dropdown", function()
 		local indicator
 		env, indicator = setup()
 		env.fail_styling = true
-		write_state_file(env, string.format("%d tmux %d %s\n", env.now - 2, env.now - 2, string.rep("1", 29)))
+		write_state_file(env, string.format("%d tmux %d %s\n", env.now - 10, env.now - 10, string.rep("1", 29)))
 		start_indicator(env, indicator)
 		complete_latest(env, 0, SUCCESS_TRANSCRIPT)
 
@@ -1433,7 +1433,7 @@ describe("Hammerspoon ping indicator dropdown", function()
 	it("shrinks the window without a restart when the config changes", function()
 		local indicator
 		env, indicator = setup()
-		write_state_file(env, string.format("%d tmux %d %s\n", env.now - 2, env.now - 2, string.rep("1", 30)))
+		write_state_file(env, string.format("%d tmux %d %s\n", env.now - 10, env.now - 10, string.rep("1", 30)))
 		start_indicator(env, indicator)
 		assert.equals(1, #env.tasks)
 		complete_latest(env, 0, SUCCESS_TRANSCRIPT)
@@ -1442,7 +1442,7 @@ describe("Hammerspoon ping indicator dropdown", function()
 			read_state_file(env)
 		)
 		write_config_file(env, "window_size=20\n")
-		env.now = env.now + 2
+		env.now = env.now + 10
 		fire_tick(env)
 		assert.equals(2, #env.tasks)
 		complete_latest(env, 0, SUCCESS_TRANSCRIPT)
@@ -1456,11 +1456,11 @@ describe("Hammerspoon ping indicator dropdown", function()
 		local indicator
 		env, indicator = setup()
 		write_config_file(env, "window_size=abc\n")
-		write_state_file(env, string.format("%d tmux %d %s\n", env.now - 2, env.now - 2, string.rep("1", 20)))
+		write_state_file(env, string.format("%d tmux %d %s\n", env.now - 10, env.now - 10, string.rep("1", 20)))
 		start_indicator(env, indicator)
 		complete_latest(env, 0, SUCCESS_TRANSCRIPT)
 		assert.equals(1, count_logs(env, "invalid window_size"))
-		env.now = env.now + 2
+		env.now = env.now + 10
 		fire_tick(env)
 		complete_latest(env, 0, SUCCESS_TRANSCRIPT)
 		assert.equals(1, count_logs(env, "invalid window_size"))
@@ -1469,12 +1469,12 @@ describe("Hammerspoon ping indicator dropdown", function()
 			read_state_file(env)
 		)
 		write_config_file(env, "window_size=20\n")
-		env.now = env.now + 2
+		env.now = env.now + 10
 		fire_tick(env)
 		complete_latest(env, 0, SUCCESS_TRANSCRIPT)
 		assert.equals(1, count_logs(env, "invalid window_size"))
 		write_config_file(env, "window_size=xyz\n")
-		env.now = env.now + 2
+		env.now = env.now + 10
 		fire_tick(env)
 		complete_latest(env, 0, SUCCESS_TRANSCRIPT)
 		assert.equals(2, count_logs(env, "invalid window_size"))

@@ -7,13 +7,13 @@ local M = {}
 -- config field (see CONFIG_RELATIVE_PATH). Common stream values mirror
 -- `home/bin/executable_tmux_ping`; web-probe and event-log settings are Lua-only.
 M.TARGET = "8.8.8.8"
-M.INTERVAL_SECONDS = 2
+M.INTERVAL_SECONDS = 10
 M.DEFAULT_WINDOW_SIZE = 30
 M.MIN_WINDOW_SIZE = 3
 M.MAX_WINDOW_SIZE = 99
 M.CONFIG_RELATIVE_PATH = ".config/ping_window/config"
 M.HANDOFF_SECONDS = 6
-M.STALE_SECONDS = 6
+M.STALE_SECONDS = 15
 M.OFFLINE_AFTER_FAILURES = 3
 -- A healthy window has at least 90% replies: successes * 10 >= total * 9.
 M.PING_PATH = "/sbin/ping"
@@ -23,7 +23,7 @@ M.SLOW_MIN_REPLIES = 3
 M.PING_WAIT_MS = 500
 M.PING_ARGS = { "-n", "-q", "-c", "1", "-W", tostring(M.PING_WAIT_MS), M.TARGET }
 M.WEB_FRESH_SECONDS = 15
-M.WEB_CHECK_GRACE_SECONDS = 10
+M.WEB_CHECK_GRACE_SECONDS = 18
 M.WEB_URL = "http://captive.apple.com/hotspot-detect.html"
 M.CURL_PATH = "/usr/bin/curl"
 M.WEB_TIMEOUT_SECONDS = 8

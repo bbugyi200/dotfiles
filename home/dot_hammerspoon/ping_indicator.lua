@@ -1,10 +1,10 @@
 -- Hammerspoon ping menu bar runtime: the preferred producer of the one shared
 -- ping stream that also feeds tmux_ping.
 --
--- Owns a precise 2 s timer, spawns /sbin/ping directly (one process per tick,
+-- Owns a precise 10 s timer, spawns /sbin/ping directly (one process per tick,
 -- no shell), pauses while the Mac is locked, claims and writes the shared
 -- state file, and renders the styled status item plus a lazy dropdown. The
--- window size comes from ~/.config/ping_window/config (re-read every tick).
+-- config and shared state are reread only when their mtimes change.
 -- The pure window math and presentation model live in ping_window.lua; this
 -- module only does scheduling, file I/O, and hs styling. Shared constants
 -- mirror home/bin/executable_tmux_ping (and vice versa): change both sides
@@ -40,6 +40,23 @@ local function default_events_path()
 	return os.getenv("HOME") .. "/tmp/" .. PingWindow.EVENTS_BASENAME
 end
 
+local function file_signature(path)
+	if type(hs.fs) ~= "table" or type(hs.fs.attributes) ~= "function" then
+		return nil
+	end
+	local ok, attributes = pcall(hs.fs.attributes, path)
+	if not ok then
+		return nil
+	end
+	if attributes == nil then
+		return "<missing>"
+	end
+	if type(attributes) ~= "table" or attributes.modification == nil then
+		return nil
+	end
+	return tostring(attributes.modification) .. ":" .. tostring(attributes.size or "")
+end
+
 local function log_message(format, ...)
 	hs.printf("Bob ping " .. format, ...)
 end
@@ -62,16 +79,32 @@ local function stop_runtime_object(name, object)
 end
 
 local function read_state_file(path)
+	local signature = file_signature(path)
+	local cache = runtime.stateFileCache
+	if signature ~= nil and cache and cache.signature == signature then
+		return cache.state
+	end
 	local handle = io.open(path, "r")
 	if not handle then
+		if signature ~= nil then
+			runtime.stateFileCache = { signature = signature, state = nil }
+		end
 		return nil
 	end
 	local text = handle:read("*a")
 	handle:close()
-	return PingWindow.parse_state(text)
+	local state = PingWindow.parse_state(text)
+	if signature ~= nil then
+		runtime.stateFileCache = { signature = signature, state = state }
+	end
+	return state
 end
 
 local function refresh_window_size()
+	local signature = file_signature(runtime.configPath)
+	if signature ~= nil and runtime.configFileChecked and runtime.configFileSignature == signature then
+		return
+	end
 	local window_size = PingWindow.DEFAULT_WINDOW_SIZE
 	local problem = nil
 	local handle = io.open(runtime.configPath, "r")
@@ -83,6 +116,8 @@ local function refresh_window_size()
 		end
 	end
 	runtime.windowSize = window_size
+	runtime.configFileSignature = signature
+	runtime.configFileChecked = true
 	if problem ~= nil then
 		if problem ~= runtime.configProblem then
 			log_message("%s", problem)
@@ -131,6 +166,9 @@ local function write_state_file(path, state)
 		log_message("could not replace %s", path)
 		pcall(os.remove, tmp_path)
 		return false
+	end
+	if path == runtime.statePath then
+		runtime.stateFileCache = nil
 	end
 	return true
 end

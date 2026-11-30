@@ -322,11 +322,11 @@ function test_append_to_empty_window_starts_fresh() {
 }
 
 function test_append_after_long_gap_resets_window() {
-  assert_equals "1" "$(append_of '1111' 1 "${TEST_NOW}" "$((TEST_NOW - 61))")"
+  assert_equals "1" "$(append_of '1111' 1 "${TEST_NOW}" "$((TEST_NOW - 301))")"
 }
 
 function test_append_at_exactly_window_seconds_appends() {
-  assert_equals "11111" "$(append_of '1111' 1 "${TEST_NOW}" "$((TEST_NOW - 60))")"
+  assert_equals "11111" "$(append_of '1111' 1 "${TEST_NOW}" "$((TEST_NOW - 300))")"
 }
 
 function test_append_trims_to_thirty_samples() {
@@ -377,8 +377,8 @@ function test_classify_tier_boundaries() {
   local twenty='11111111111111111111'
 
   assert_equals 'online' "$(classify_of "${twenty}" "${now}" "${now}")"
-  assert_equals 'online' "$(classify_of "${twenty}" "$((now - 6))" "${now}")"
-  assert_equals 'stale' "$(classify_of "${twenty}" "$((now - 7))" "${now}")"
+  assert_equals 'online' "$(classify_of "${twenty}" "$((now - 15))" "${now}")"
+  assert_equals 'stale' "$(classify_of "${twenty}" "$((now - 16))" "${now}")"
   assert_equals 'stale' "$(classify_of '' 0 "${now}")"
   assert_equals 'offline' "$(classify_of '11111111111111111000' "${now}" "${now}")"
   assert_equals 'down' "$(classify_of '11111111111111111110' "${now}" "${now}")"
@@ -444,7 +444,7 @@ function test_fresh_hammerspoon_heartbeat_renders_without_ping_or_flock() {
 }
 
 function test_hammerspoon_heartbeat_at_handoff_age_pings_and_claims_tmux() {
-  write_state "$((TEST_NOW - 6)) hammerspoon $((TEST_NOW - 6)) 11"
+  write_state "$((TEST_NOW - 10)) hammerspoon $((TEST_NOW - 10)) 11"
 
   local out="${TEST_TMP}/out"
   run_tmux_ping >"${out}"
@@ -472,7 +472,7 @@ function test_tmux_sample_under_interval_skips_ping() {
 }
 
 function test_tmux_sample_at_interval_pings() {
-  write_state "$((TEST_NOW - 2)) tmux $((TEST_NOW - 2)) 11"
+  write_state "$((TEST_NOW - 10)) tmux $((TEST_NOW - 10)) 11"
 
   local out="${TEST_TMP}/out"
   run_tmux_ping >"${out}"
@@ -526,7 +526,7 @@ function test_invalid_states_ping_into_fresh_windows() {
 
 function test_failing_ping_appends_miss() {
   export PING_EXIT=2
-  write_state "$((TEST_NOW - 5)) tmux $((TEST_NOW - 5)) 11"
+  write_state "$((TEST_NOW - 10)) tmux $((TEST_NOW - 10)) 11"
 
   local out="${TEST_TMP}/out"
   run_tmux_ping >"${out}"
@@ -564,7 +564,7 @@ function test_missing_flock_pings_unlocked() {
 }
 
 function test_long_gap_resets_window_end_to_end() {
-  write_state "$((TEST_NOW - 61)) tmux $((TEST_NOW - 61)) 1111"
+  write_state "$((TEST_NOW - 301)) tmux $((TEST_NOW - 301)) 1111"
 
   local out="${TEST_TMP}/out"
   run_tmux_ping >"${out}"
@@ -575,7 +575,7 @@ function test_long_gap_resets_window_end_to_end() {
 }
 
 function test_gap_edge_appends_end_to_end() {
-  write_state "$((TEST_NOW - 60)) tmux $((TEST_NOW - 60)) 1111"
+  write_state "$((TEST_NOW - 300)) tmux $((TEST_NOW - 300)) 1111"
 
   local out="${TEST_TMP}/out"
   run_tmux_ping >"${out}"
@@ -586,7 +586,7 @@ function test_gap_edge_appends_end_to_end() {
 }
 
 function test_full_window_drops_oldest_end_to_end() {
-  write_state "$((TEST_NOW - 5)) tmux $((TEST_NOW - 5)) 011111111111111111111111111111"
+  write_state "$((TEST_NOW - 10)) tmux $((TEST_NOW - 10)) 011111111111111111111111111111"
 
   local out="${TEST_TMP}/out"
   run_tmux_ping >"${out}"
@@ -598,7 +598,7 @@ function test_full_window_drops_oldest_end_to_end() {
 
 function test_configured_twenty_sample_window_end_to_end() {
   write_config 'window_size=20'
-  write_state "$((TEST_NOW - 5)) tmux $((TEST_NOW - 5)) 01111111111111111111"
+  write_state "$((TEST_NOW - 10)) tmux $((TEST_NOW - 10)) 01111111111111111111"
 
   local out="${TEST_TMP}/out"
   run_tmux_ping >"${out}"
@@ -608,9 +608,9 @@ function test_configured_twenty_sample_window_end_to_end() {
   assert_equals "${TEST_NOW} tmux ${TEST_NOW} 11111111111111111111" "$(read_state)"
 }
 
-function test_configured_gap_resets_at_forty_one_seconds() {
+function test_configured_gap_resets_at_two_hundred_one_seconds() {
   write_config 'window_size=20'
-  write_state "$((TEST_NOW - 41)) tmux $((TEST_NOW - 41)) 1111"
+  write_state "$((TEST_NOW - 201)) tmux $((TEST_NOW - 201)) 1111"
 
   local out="${TEST_TMP}/out"
   run_tmux_ping >"${out}"
@@ -714,7 +714,7 @@ function test_offline_tier_output() {
 }
 
 function test_stale_tier_output_for_paused_hammerspoon() {
-  write_state "${TEST_NOW} hammerspoon $((TEST_NOW - 8)) 11111111111111111111"
+  write_state "${TEST_NOW} hammerspoon $((TEST_NOW - 16)) 11111111111111111111"
 
   local out="${TEST_TMP}/out"
   run_tmux_ping >"${out}"
@@ -763,7 +763,7 @@ function test_full_window_with_miss_keeps_count_end_to_end() {
 function test_stale_perfect_window_keeps_count_end_to_end() {
   local thirty
   thirty="$(printf '1%.0s' {1..30})"
-  write_state "${TEST_NOW} hammerspoon $((TEST_NOW - 8)) ${thirty}"
+  write_state "${TEST_NOW} hammerspoon $((TEST_NOW - 16)) ${thirty}"
 
   local out="${TEST_TMP}/out"
   run_tmux_ping >"${out}"
@@ -942,7 +942,7 @@ function test_upper_median_and_latency_boundaries() {
 function test_slow_fast_miss_tool_error_pinger() {
   export PING_EXIT=0
   export PING_RTT='18.345'
-  write_state "$((TEST_NOW - 5)) tmux $((TEST_NOW - 5)) 11"
+  write_state "$((TEST_NOW - 10)) tmux $((TEST_NOW - 10)) 11"
   local out="${TEST_TMP}/out-fast"
   run_tmux_ping >"${out}"
   assert_equals "0" "$?"
@@ -953,7 +953,7 @@ function test_slow_fast_miss_tool_error_pinger() {
   rm -f "${CALL_LOG}"
   : >"${CALL_LOG}"
   export PING_RTT='1400.123'
-  write_state "$((TEST_NOW - 5)) tmux $((TEST_NOW - 5)) 11 rtt=1400,1400"
+  write_state "$((TEST_NOW - 10)) tmux $((TEST_NOW - 10)) 11 rtt=1400,1400"
   out="${TEST_TMP}/out-slow"
   run_tmux_ping >"${out}"
   assert_equals "0" "$?"
@@ -964,7 +964,7 @@ function test_slow_fast_miss_tool_error_pinger() {
   : >"${CALL_LOG}"
   export PING_EXIT=2
   export PING_RTT=''
-  write_state "$((TEST_NOW - 5)) tmux $((TEST_NOW - 5)) 11"
+  write_state "$((TEST_NOW - 10)) tmux $((TEST_NOW - 10)) 11"
   out="${TEST_TMP}/out-miss"
   run_tmux_ping >"${out}"
   assert_equals "0" "$?"
@@ -974,7 +974,7 @@ function test_slow_fast_miss_tool_error_pinger() {
   rm -f "${CALL_LOG}"
   : >"${CALL_LOG}"
   export PING_EXIT=64
-  write_state "$((TEST_NOW - 5)) tmux $((TEST_NOW - 5)) 11"
+  write_state "$((TEST_NOW - 10)) tmux $((TEST_NOW - 10)) 11"
   local before
   before="$(read_state)"
   out="${TEST_TMP}/out-tool"
@@ -989,7 +989,7 @@ function test_slow_fast_miss_tool_error_pinger() {
 function test_pinger_carries_tokens_and_updates_rtt() {
   export PING_EXIT=0
   export PING_RTT='20'
-  write_state "$((TEST_NOW - 5)) tmux $((TEST_NOW - 5)) 11 rtt=10,20 web=ok,${TEST_NOW},120 check=${TEST_NOW}"
+  write_state "$((TEST_NOW - 10)) tmux $((TEST_NOW - 10)) 11 rtt=10,20 web=ok,${TEST_NOW},120 check=${TEST_NOW}"
   local out="${TEST_TMP}/out-carry"
   run_tmux_ping_noflock >"${out}"
   assert_equals "0" "$?"
@@ -1012,7 +1012,7 @@ function test_rtt_append_gap_and_keep() {
   assert_equals '1 2 3 4 5' "$(rtt_append_of 30 '1 2 3 4 5' '11111' '' "${TEST_NOW}" "$((TEST_NOW - 5))")"
   assert_equals '2 3 4 5 6' "$(rtt_append_of 30 '1 2 3 4 5' '11111' '6' "${TEST_NOW}" "$((TEST_NOW - 5))")"
   assert_equals '' "$(rtt_append_of 30 '' '' '' "${TEST_NOW}" 0)"
-  assert_equals '7' "$(rtt_append_of 30 '1 2' '11' '7' "${TEST_NOW}" "$((TEST_NOW - 61))")"
+  assert_equals '7' "$(rtt_append_of 30 '1 2' '11' '7' "${TEST_NOW}" "$((TEST_NOW - 301))")"
 }
 
 function test_v2_classify_tiers() {
@@ -1025,7 +1025,7 @@ function test_v2_classify_tiers() {
   assert_equals 'offline' "$(classify_of '000' "${now}" "${now}" '' 'fail' "${now}" '' '')"
   assert_equals 'down' "$(classify_of '100' "${now}" "${now}" '' 'fail' "${now}" '' '')"
   assert_equals 'down' "$(classify_of '000' "${now}" "${now}" '' '' '' '' "${now}")"
-  assert_equals 'offline' "$(classify_of '000' "${now}" "${now}" '' '' '' '' "$((now - 11))")"
+  assert_equals 'offline' "$(classify_of '000' "${now}" "${now}" '' '' '' '' "$((now - 19))")"
   assert_equals 'slow|500|ping' "$(classify_full_of 'sss' "${now}" "${now}" '499 500 501' '' '' '' '')"
   assert_equals 'slow|2100|web' "$(classify_full_of '000' "${now}" "${now}" '' 'ok' "${now}" '2100' '')"
 }

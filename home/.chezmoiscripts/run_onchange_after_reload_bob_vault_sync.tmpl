@@ -1,0 +1,13 @@
+{{ if eq .chezmoi.os "darwin" -}}
+#!/bin/sh
+
+# com.bbugyi.bob-vault-sync: {{ include "Library/LaunchAgents/com.bbugyi.bob-vault-sync.plist" | sha256sum }}
+set -eu
+
+label="com.bbugyi.bob-vault-sync"
+domain="gui/$(id -u)"
+plist="${HOME}/Library/LaunchAgents/${label}.plist"
+
+launchctl bootout "${domain}" "${plist}" >/dev/null 2>&1 || true
+launchctl bootstrap "${domain}" "${plist}"
+{{ end -}}

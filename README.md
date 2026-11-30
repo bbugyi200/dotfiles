@@ -339,7 +339,7 @@ flips the title, a web verdict stands until the next one lands, and nothing is b
 except the pill, so the Pomodoro item stays primary.
 
 One ping stream feeds both this item and the tmux status bar. Hammerspoon is the
-preferred producer: it pings 8.8.8.8 every 2 s with `-W 500` (about 1.5 s on this
+preferred producer: it pings 8.8.8.8 every 10 s with `-W 500` (about 1.5 s on this
 macOS), records each reply's RTT, and both displays render the same shared 30-sample
 window, so they always agree. `tmux_ping` only reads while a fresh Hammerspoon heartbeat
 exists and falls back to pinging when Hammerspoon is not running, broken, or unable to
@@ -372,7 +372,7 @@ open Settings, it shows a brief alert naming the manual fallback and logs the fa
 
 To change the size, edit `window_size` in `~/.config/ping_window/config` (chezmoi source
 `home/dot_config/ping_window/config`), keep it in 3–99, and both displays switch within
-one 2 s tick with no reload. A window older than the new span is not reset by a size
+one 10 s tick with no reload. A window older than the new span is not reset by a size
 change.
 
 ### Title vocabulary
@@ -409,14 +409,14 @@ until the next one lands so a re-check never opens a gap that would flash the pi
 
 ### Traffic
 
-| Situation                             | Traffic                                                              |
-| ------------------------------------- | -------------------------------------------------------------------- |
-| Unlocked, tmux client attached        | 1 ping / 2 s                                                         |
-| Unlocked, pings failing (Hammerspoon) | 1 ping / 2 s + at most 1 web check / ~10 s (~1–2 KB, under 0.7 MB/h) |
-| Locked, tmux client attached          | none                                                                 |
-| Unlocked, no tmux client              | 1 ping / 2 s                                                         |
-| Hammerspoon not running (ping-only)   | tmux pings 8.8.8.8 every 2 s; no web checks                          |
-| Mac asleep                            | none                                                                 |
+| Situation                             | Traffic                                                               |
+| ------------------------------------- | --------------------------------------------------------------------- |
+| Unlocked, tmux client attached        | 1 ping / 10 s                                                         |
+| Unlocked, pings failing (Hammerspoon) | 1 ping / 10 s + at most 1 web check / ~10 s (~1–2 KB, under 0.7 MB/h) |
+| Locked, tmux client attached          | none                                                                  |
+| Unlocked, no tmux client              | 1 ping / 10 s                                                         |
+| Hammerspoon not running (ping-only)   | tmux pings 8.8.8.8 every 10 s; no web checks                          |
+| Mac asleep                            | none                                                                  |
 
 Web-check traffic is zero on a healthy network. Checks run only after a missed ping, and
 never while the Mac is locked or asleep.
@@ -445,9 +445,9 @@ check=<epoch>          a web check started at <epoch> and has not landed yet
 Unknown keys are ignored. A known key with a malformed value counts as absent; the line
 stays valid, and the last occurrence wins. Every write carries `web=` and `check=`
 forward unchanged unless that writer is the one setting them. Writers replace the file
-atomically, so readers never lock. A window older than the window span (size × 2 s, 60 s
-by default) is dropped on the next sample, so no window spans a sleep or a long pause. A
-v1 four-field line is a valid v2 line.
+atomically, so readers never lock. A window older than the window span (size × 10 s, 300
+s by default) is dropped on the next sample, so no window spans a sleep or a long pause.
+A v1 four-field line is a valid v2 line.
 
 ### Events log and diagnostics
 

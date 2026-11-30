@@ -228,8 +228,15 @@ local function make_task(env, command, callback, args)
 	function task:start()
 		self.started = true
 		self.start_calls = self.start_calls + 1
-		if callback and env.task_completion then
-			callback(env.task_completion.exit_code, env.task_completion.stdout, env.task_completion.stderr)
+		local completion = nil
+		if args and args[1] == "themes" then
+			completion = env.theme_completion
+		else
+			completion = args and args[1] == "pomodoro" and args[4] == nil and env.fallback_completion
+				or env.task_completion
+		end
+		if callback and completion then
+			callback(completion.exit_code, completion.stdout, completion.stderr)
 		end
 		return self
 	end
@@ -327,8 +334,14 @@ local function make_hs(env)
 	}
 
 	hs.task = {
-		new = function(command, callback, args)
-			return make_task(env, command, callback, args)
+		new = function(command, callback, args, task_env)
+			local task = make_task(env, command, callback, args)
+			task.env = task_env
+			if args and args[1] == "themes" then
+				table.remove(env.tasks)
+				table.insert(env.theme_tasks, task)
+			end
+			return task
 		end,
 	}
 
@@ -466,6 +479,7 @@ local function setup_hammerspoon_init_environment(options)
 		screen_recorder_region_calls = {},
 		screenshot_pick_options = {},
 		tasks = {},
+		theme_tasks = {},
 		timers = {},
 		delayed_timers = {},
 		menus = {},
@@ -481,6 +495,8 @@ local function setup_hammerspoon_init_environment(options)
 		valid_font_calls = {},
 		json_decode_calls = {},
 		task_completion = options.task_completion,
+		fallback_completion = options.fallback_completion,
+		theme_completion = options.theme_completion,
 		reload_calls = 0,
 		fail_styling = false,
 		host_calls = 0,
@@ -649,17 +665,9 @@ end
 
 local function task_command_text(task)
 	if type(task.args) == "table" then
-		for _, value in ipairs(task.args) do
-			if type(value) == "string" and value:find("bob pomodoro", 1, true) then
-				return value
-			end
-		end
+		return table.concat(task.args, " ")
 	end
 	return ""
-end
-
-local function combined_bob_stdout(pomodoro, themes_json)
-	return pomodoro .. "\n---BOB-THEMES---\n" .. themes_json
 end
 
 local BOB_THEME_LIST_JSON = [[{
@@ -1014,14 +1022,14 @@ describe("Hammerspoon init", function()
 		local ok, error_message, env = load_init_with()
 		assert.is_true(ok, error_message)
 		local command = task_command_text(env.tasks[1])
-		assert.is_true(command:find("--show-stale --worked --last", 1, true) ~= nil)
-		assert.is_true(command:find('if [ "$pomodoro_status" -eq 2 ]', 1, true) ~= nil)
-		assert.is_true(command:find("bob pomodoro --show-stale --worked ||", 1, true) ~= nil)
-		local first = command:find("bob pomodoro --show-stale --worked --last", 1, true)
-		local fallback = command:find("bob pomodoro --show-stale --worked ||", 1, true)
-		assert.is_not_nil(first)
-		assert.is_not_nil(fallback)
-		assert.is_true(fallback > first)
+		assert.equals("pomodoro --show-stale --worked --last", command)
+		assert.is_true(env.tasks[1].command:match("/.cargo/bin/bob$") ~= nil)
+		assert.same({
+			HOME = os.getenv("HOME"),
+			PATH = os.getenv("HOME") .. "/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin",
+			LANG = os.getenv("LANG") or "en_US.UTF-8",
+			BOB_DIR = os.getenv("HOME") .. "/bob",
+		}, env.tasks[1].env)
 	end)
 
 	it("shows the last-end mark on idle syncs with tooltip and dropdown rows", function()
@@ -1195,82 +1203,16 @@ describe("Hammerspoon init", function()
 		assert.is_not_nil(untitled_env)
 	end)
 
-	it("retries the composed command without --last only on exit 2", function()
-		local ok, error_message, env = load_init_with()
+	it("retries the direct bob call without --last only on exit 2", function()
+		local ok, error_message, env = load_init_with({
+			task_completion = { exit_code = 2, stdout = "", stderr = "unsupported --last" },
+			fallback_completion = { exit_code = 0, stdout = "[WORKED 25m]", stderr = "" },
+		})
 		assert.is_true(ok, error_message)
-		local command = task_command_text(env.tasks[1])
-		assert.is_true(command:find("--last", 1, true) ~= nil)
-
-		local function shell_ok(status)
-			return status == 0 or status == true
-		end
-
-		local function run_composed_with_pomodoro_exit(pomodoro_exit)
-			local base = os.tmpname()
-			local dir = base .. "-bob-last-dir"
-			assert.is_true(shell_ok(os.execute("mkdir -p " .. dir .. "/bin")))
-			local log = dir .. "/args.log"
-			local bob_path = dir .. "/bin/bob"
-			local script = io.open(bob_path, "w")
-			assert.is_not_nil(script)
-			script:write("#!/bin/sh\n")
-			script:write('echo "$@" >> "' .. log .. '"\n')
-			script:write('case "$*" in\n')
-			script:write("  *pomodoro*--last*) exit " .. tostring(pomodoro_exit) .. " ;;\n")
-			script:write("esac\n")
-			script:write("exit 0\n")
-			script:close()
-			assert.is_true(shell_ok(os.execute("chmod +x " .. bob_path)))
-
-			local runner = dir .. "/run.sh"
-			local runner_file = io.open(runner, "w")
-			assert.is_not_nil(runner_file)
-			runner_file:write(command)
-			runner_file:close()
-
-			local exit_code = os.execute('HOME="' .. dir .. '" sh "' .. runner .. '" >/dev/null 2>&1')
-			local lines = {}
-			local log_file = io.open(log, "r")
-			if log_file then
-				for line in log_file:lines() do
-					table.insert(lines, line)
-				end
-				log_file:close()
-			end
-			os.execute('rm -rf "' .. dir .. '"')
-			return exit_code, lines
-		end
-
-		local _, lines_retry = run_composed_with_pomodoro_exit(2)
-		local pomodoro_calls = {}
-		for _, line in ipairs(lines_retry) do
-			if line:find("pomodoro", 1, true) then
-				table.insert(pomodoro_calls, line)
-			end
-		end
-		assert.equals(2, #pomodoro_calls)
-		assert.is_true(pomodoro_calls[1]:find("--last", 1, true) ~= nil)
-		assert.is_nil(pomodoro_calls[2]:find("--last", 1, true))
-
-		local _, lines_ok = run_composed_with_pomodoro_exit(0)
-		local ok_calls = {}
-		for _, line in ipairs(lines_ok) do
-			if line:find("pomodoro", 1, true) then
-				table.insert(ok_calls, line)
-			end
-		end
-		assert.equals(1, #ok_calls)
-		assert.is_true(ok_calls[1]:find("--last", 1, true) ~= nil)
-
-		local _, lines_fail = run_composed_with_pomodoro_exit(1)
-		local fail_calls = {}
-		for _, line in ipairs(lines_fail) do
-			if line:find("pomodoro", 1, true) then
-				table.insert(fail_calls, line)
-			end
-		end
-		assert.equals(1, #fail_calls)
-		assert.is_true(fail_calls[1]:find("--last", 1, true) ~= nil)
+		assert.equals(2, #env.tasks)
+		assert.equals("pomodoro --show-stale --worked --last", task_command_text(env.tasks[1]))
+		assert.equals("pomodoro --show-stale --worked", task_command_text(env.tasks[2]))
+		assert.equals("missing", _G.BobPomodoroCountdown.state.status)
 	end)
 
 	it("clears active context when worked output replaces the current session", function()
@@ -3108,14 +3050,17 @@ describe("Hammerspoon init Pomodoro countdown colors", function()
 		assert.equals("NO POMODORO φ 1m", flashing_missing_title)
 	end)
 
-	it("fetches bob themes list on the same re-sync as bob pomodoro", function()
-		local ok, error_message, env = load_init_with()
+	it("fetches bob themes with a direct task after a successful pomodoro read", function()
+		local ok, error_message, env = load_init_with({
+			task_completion = { exit_code = 0, stdout = "[WORKED 25m]", stderr = "" },
+			theme_completion = { exit_code = 0, stdout = BOB_THEME_LIST_JSON, stderr = "" },
+		})
 		assert.is_true(ok, error_message)
 		local command = task_command_text(env.tasks[1])
 		assert.is_true(command:find("--show-stale", 1, true) ~= nil)
 		assert.is_true(command:find("--worked", 1, true) ~= nil)
-		assert.is_true(command:find("bob themes list -a -f json", 1, true) ~= nil)
-		assert.is_true(command:find("---BOB-THEMES---", 1, true) ~= nil)
+		assert.equals("themes list -a -f json", task_command_text(env.theme_tasks[1]))
+		assert.is_true(env.theme_tasks[1].command:match("/.cargo/bin/bob$") ~= nil)
 	end)
 
 	it("prepends a hue swatch before the title and never tints the name", function()
@@ -3123,9 +3068,10 @@ describe("Hammerspoon init Pomodoro countdown colors", function()
 		local ok, error_message, env = load_init_with({
 			task_completion = {
 				exit_code = 0,
-				stdout = combined_bob_stdout("[<13m] 0950-1015 — BOB", BOB_THEME_LIST_JSON),
+				stdout = "[<13m] 0950-1015 — BOB",
 				stderr = "",
 			},
+			theme_completion = { exit_code = 0, stdout = BOB_THEME_LIST_JSON, stderr = "" },
 		})
 		assert.is_true(ok, error_message)
 		restore_clock()
@@ -3150,9 +3096,10 @@ describe("Hammerspoon init Pomodoro countdown colors", function()
 		local ok, error_message, env = load_init_with({
 			task_completion = {
 				exit_code = 0,
-				stdout = combined_bob_stdout("[<13m] 0950-1015 — BOB + DECKS", BOB_THEME_LIST_JSON),
+				stdout = "[<13m] 0950-1015 — BOB + DECKS",
 				stderr = "",
 			},
+			theme_completion = { exit_code = 0, stdout = BOB_THEME_LIST_JSON, stderr = "" },
 		})
 		assert.is_true(ok, error_message)
 
@@ -3168,17 +3115,19 @@ describe("Hammerspoon init Pomodoro countdown colors", function()
 
 		env.task_completion = {
 			exit_code = 0,
-			stdout = combined_bob_stdout("[<13m] 0950-1015 — GTD", BOB_THEME_LIST_JSON),
+			stdout = "[<13m] 0950-1015 — GTD",
 			stderr = "",
 		}
+		env.theme_completion = { exit_code = 0, stdout = BOB_THEME_LIST_JSON, stderr = "" }
 		_G.BobPomodoroCountdown.syncTimer.callback()
 		assert.equals("GTD (25m) · 🍅 25:00", title_text(_G.BobPomodoroCountdown.menu.title))
 
 		env.task_completion = {
 			exit_code = 0,
-			stdout = combined_bob_stdout("[<13m] 0950-1015 — DEEP WORK", BOB_THEME_LIST_JSON),
+			stdout = "[<13m] 0950-1015 — DEEP WORK",
 			stderr = "",
 		}
+		env.theme_completion = { exit_code = 0, stdout = BOB_THEME_LIST_JSON, stderr = "" }
 		_G.BobPomodoroCountdown.syncTimer.callback()
 		restore_clock()
 		assert.equals("DEEP WORK (25m) · 🍅 25:00", title_text(_G.BobPomodoroCountdown.menu.title))
@@ -3189,9 +3138,10 @@ describe("Hammerspoon init Pomodoro countdown colors", function()
 		local ok, error_message, env = load_init_with({
 			task_completion = {
 				exit_code = 0,
-				stdout = combined_bob_stdout("[<13m] 0950-1015 — JOB", BOB_THEME_LIST_JSON),
+				stdout = "[<13m] 0950-1015 — JOB",
 				stderr = "",
 			},
+			theme_completion = { exit_code = 0, stdout = BOB_THEME_LIST_JSON, stderr = "" },
 		})
 		assert.is_true(ok, error_message)
 		env.interface_style = "Dark"
@@ -3209,9 +3159,10 @@ describe("Hammerspoon init Pomodoro countdown colors", function()
 		local ok, error_message, env = load_init_with({
 			task_completion = {
 				exit_code = 0,
-				stdout = combined_bob_stdout("[<13m] 0950-1015 — BOB", BOB_THEME_LIST_JSON),
+				stdout = "[<13m] 0950-1015 — BOB",
 				stderr = "",
 			},
+			theme_completion = { exit_code = 0, stdout = BOB_THEME_LIST_JSON, stderr = "" },
 		})
 		assert.is_true(ok, error_message)
 		assert.equals("■ BOB (25m) · 🍅 25:00", title_text(_G.BobPomodoroCountdown.menu.title))
@@ -3221,6 +3172,7 @@ describe("Hammerspoon init Pomodoro countdown colors", function()
 			stdout = "[<13m] 0950-1015 — BOB",
 			stderr = "",
 		}
+		env.theme_completion = { exit_code = 0, stdout = "not json", stderr = "" }
 		_G.BobPomodoroCountdown.syncTimer.callback()
 		assert.equals("BOB (25m) · 🍅 25:00", title_text(_G.BobPomodoroCountdown.menu.title))
 		assert.is_nil(_G.BobPomodoroCountdown.themeCatalog)
@@ -3228,9 +3180,10 @@ describe("Hammerspoon init Pomodoro countdown colors", function()
 		env.json_decode_error = "boom"
 		env.task_completion = {
 			exit_code = 0,
-			stdout = combined_bob_stdout("[<13m] 0950-1015 — BOB", BOB_THEME_LIST_JSON),
+			stdout = "[<13m] 0950-1015 — BOB",
 			stderr = "",
 		}
+		env.theme_completion = { exit_code = 0, stdout = BOB_THEME_LIST_JSON, stderr = "" }
 		_G.BobPomodoroCountdown.syncTimer.callback()
 		restore_clock()
 		assert.equals("BOB (25m) · 🍅 25:00", title_text(_G.BobPomodoroCountdown.menu.title))

@@ -8,7 +8,7 @@
 #  heartbeat in `$HOME/tmp/tmux_ping_state` is fresh this script only reads  #
 #  and renders, sending no ping and taking no lock. When no fresh            #
 #  Hammerspoon heartbeat exists it falls back to pinging 8.8.8.8 at most     #
-#  once per 2 s across clients (under an `flock` guard), appends the result  #
+#  once per 10 s across clients (under an `flock` guard), appends the result #
 #  to the shared window, and renders. tmux therefore keeps working on its    #
 #  own when Hammerspoon is not running.                                      #
 #                                                                            #
@@ -30,15 +30,15 @@
 #  and `check` forward unchanged.                                            #
 #                                                                            #
 #  Configuration: `$HOME/.config/ping_window/config` holds `window_size`,    #
-#  how many recent pings (one every 2 s) both displays count (default 30,    #
+#  how many recent pings (one every 10 s) both displays count (default 30,  #
 #  whole number 3-99). Shared with the Hammerspoon item; re-read on every    #
-#  run, so an edit applies within one 2 s tick with no reload.               #
+#  run, so an edit applies within one 10 s tick with no reload.             #
 #  Writers write a sibling temp file and rename it over the path, so        #
 #  readers never lock. The old `~/tmp/tmux_ping_results*` files are         #
 #  abandoned: nothing reads or writes them anymore.                         #
 #                                                                            #
 #  Health tiers, checked in this order (first match wins): stale (empty     #
-#  window, or unsampled for > 6 s), slow (median of the last 3-5 reply      #
+#  window, or unsampled for > 15 s), slow (median of the last 3-5 reply     #
 #  RTTs >= 500 ms, or a fresh `web=ok` with handshake >= 500 ms on a dark   #
 #  window), online (>= 90% replied, blips excused by fresh `web=ok`), web  #
 #  (dark or lossy window with a fresh `web=ok`), lossy (newest replied but  #
@@ -62,20 +62,20 @@ set -e
 
 # Shared constants (see the header; mirror in ping_window.lua).
 readonly PING_TARGET='8.8.8.8'
-readonly INTERVAL_SECONDS=2
+readonly INTERVAL_SECONDS=10
 readonly DEFAULT_WINDOW_SIZE=30
 readonly MIN_WINDOW_SIZE=3
 readonly MAX_WINDOW_SIZE=99
 readonly CONFIG_RELATIVE_PATH='.config/ping_window/config'
 readonly HANDOFF_SECONDS=6
-readonly STALE_SECONDS=6
+readonly STALE_SECONDS=15
 readonly OFFLINE_AFTER_FAILURES=3
 readonly SLOW_MS=500
 readonly RTT_KEEP=5
 readonly SLOW_MIN_REPLIES=3
 readonly PING_WAIT_MS=500
 readonly WEB_FRESH_SECONDS=15
-readonly WEB_CHECK_GRACE_SECONDS=10
+readonly WEB_CHECK_GRACE_SECONDS=18
 readonly STATE_BASENAME='tmux_ping_state'
 WINDOW_SIZE="${DEFAULT_WINDOW_SIZE}"
 readonly STYLE_STALE='fg=#828bb8'
@@ -105,7 +105,7 @@ Configuration
 -------------
 Edit window_size in ~/.config/ping_window/config (whole number 3-99,
 default 30, shared with the Hammerspoon item). Re-read on every run, so
-both displays switch within one 2 s tick with no reload.
+both displays switch within one 10 s tick with no reload.
 
 Optional Arguments
 ------------------

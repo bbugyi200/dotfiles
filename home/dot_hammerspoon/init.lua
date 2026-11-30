@@ -80,6 +80,13 @@ local BOB_POMODORO_POLL_INTERVAL = 60 -- Safety net while the vault watcher runs
 local BOB_POMODORO_FALLBACK_POLL_INTERVAL = 15 -- Used when the vault watcher is unavailable.
 -- Hammerspoon does not inherit shell BOB_DIR; the vault-sync LaunchAgent uses ~/bob.
 local BOB_POMODORO_VAULT_ROOT = os.getenv("HOME") .. "/bob"
+local BOB_EXECUTABLE = os.getenv("HOME") .. "/.cargo/bin/bob"
+local BOB_TASK_ENV = {
+	HOME = os.getenv("HOME"),
+	PATH = os.getenv("HOME") .. "/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin",
+	LANG = os.getenv("LANG") or "en_US.UTF-8",
+	BOB_DIR = BOB_POMODORO_VAULT_ROOT,
+}
 local bobPomodoroFlashOn = false
 
 local function stopBobPomodoroRuntimeObject(name, object)
@@ -105,9 +112,11 @@ stopBobPomodoroRuntimeObject("wake watcher", bobPomodoroRuntime.wakeWatcher)
 stopBobPomodoroRuntimeObject("vault watcher", bobPomodoroRuntime.vaultWatcher)
 stopBobPomodoroRuntimeObject("vault debounce", bobPomodoroRuntime.vaultChangeDebounce)
 stopBobPomodoroRuntimeObject("task", bobPomodoroRuntime.task)
+stopBobPomodoroRuntimeObject("theme task", bobPomodoroRuntime.themeTask)
 
 bobPomodoroRuntime.menu = bobPomodoroRuntime.menu or hs.menubar.new(false)
 bobPomodoroRuntime.task = nil
+bobPomodoroRuntime.themeTask = nil
 bobPomodoroRuntime.themeCatalog = nil
 bobPomodoroRuntime.state = nil
 bobPomodoroRuntime.tickTimer = nil
@@ -702,28 +711,6 @@ local function renderBobPomodoroMenu()
 	menuBarItem:returnToMenuBar()
 end
 
-local BOB_THEMES_MARKER = "---BOB-THEMES---"
-
-local bobPomodoroCommand = [[
-PATH="$HOME/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
-export PATH
-if [ -z "${DATE+x}" ] && command -v gdate >/dev/null 2>&1; then
-	export DATE=gdate
-fi
-pomodoro_status=0
-bob pomodoro --show-stale --worked --last || pomodoro_status=$?
-if [ "$pomodoro_status" -eq 2 ]; then
-	# A bob older than --last rejects it as a usage error; keep the worked-only view.
-	pomodoro_status=0
-	bob pomodoro --show-stale --worked || pomodoro_status=$?
-fi
-printf '%s\n' '---BOB-THEMES---'
-if [ "$pomodoro_status" -eq 0 ]; then
-	bob themes list -a -f json || true
-fi
-exit "$pomodoro_status"
-]]
-
 local function decodeBobThemesJson(rawOutput)
 	if type(rawOutput) ~= "string" or rawOutput == "" then
 		return nil
@@ -738,21 +725,6 @@ local function decodeBobThemesJson(rawOutput)
 	return decoded
 end
 
-local function splitBobPomodoroAndThemes(rawOutput)
-	local output = tostring(rawOutput or "")
-	local marker = BOB_THEMES_MARKER
-	local index = output:find(marker, 1, true)
-	if not index then
-		return trimText(output), nil
-	end
-	local pomodoro = trimText(output:sub(1, index - 1))
-	local themes = trimText(output:sub(index + #marker))
-	if themes == "" then
-		themes = nil
-	end
-	return pomodoro, themes
-end
-
 local function cacheBobThemeCatalog(themesOutput)
 	local catalog = PomodoroCountdown.parse_theme_catalog(decodeBobThemesJson(themesOutput))
 	bobPomodoroRuntime.themeCatalog = catalog
@@ -761,14 +733,59 @@ local function cacheBobThemeCatalog(themesOutput)
 	end
 end
 
-syncBobPomodoro = function()
+local function syncBobThemes()
+	if bobPomodoroRuntime.themeTask then
+		return
+	end
+	local task
+	task = hs.task.new(
+		BOB_EXECUTABLE,
+		guardedBobPomodoroCallback("theme task completion", function(exitCode, stdOut, stdErr)
+			if bobPomodoroRuntime.themeTask ~= task then
+				return
+			end
+			bobPomodoroRuntime.themeTask = nil
+			if exitCode == 0 then
+				cacheBobThemeCatalog(stdOut)
+				if bobPomodoroRuntime.state then
+					renderBobPomodoroMenu()
+				end
+			elseif trimText(stdErr) ~= "" then
+				hs.printf("bob themes list failed with exit code %s: %s", exitCode, trimText(stdErr))
+			end
+		end),
+		{ "themes", "list", "-a", "-f", "json" },
+		BOB_TASK_ENV
+	)
+	if not task then
+		hs.printf("bob themes task could not be created")
+		return
+	end
+	bobPomodoroRuntime.themeTask = task
+	local startOk, startedOrError = xpcall(function()
+		return task:start()
+	end, debug.traceback)
+	if not startOk or not startedOrError then
+		bobPomodoroRuntime.themeTask = nil
+		if startOk then
+			hs.printf("bob themes task could not be started")
+		else
+			hs.printf("bob themes task start failed: %s", startedOrError)
+		end
+	end
+end
+
+syncBobPomodoro = function(includeLast)
 	if bobPomodoroRuntime.task then
 		return
+	end
+	if includeLast == nil then
+		includeLast = true
 	end
 
 	local task
 	task = hs.task.new(
-		"/bin/zsh",
+		BOB_EXECUTABLE,
 		guardedBobPomodoroCallback("task completion", function(exitCode, stdOut, stdErr)
 			if bobPomodoroRuntime.task ~= task then
 				return
@@ -776,6 +793,12 @@ syncBobPomodoro = function()
 			bobPomodoroRuntime.task = nil
 			local followUpRequested = bobPomodoroRuntime.resyncRequested
 			bobPomodoroRuntime.resyncRequested = false
+
+			if exitCode == 2 and includeLast then
+				bobPomodoroRuntime.resyncRequested = followUpRequested
+				syncBobPomodoro(false)
+				return
+			end
 
 			if exitCode ~= 0 then
 				hideBobPomodoroMenu()
@@ -786,8 +809,8 @@ syncBobPomodoro = function()
 				return
 			end
 
-			local output, themesOutput = splitBobPomodoroAndThemes(stdOut)
-			cacheBobThemeCatalog(themesOutput)
+			syncBobThemes()
+			local output = trimText(stdOut)
 			if output == "" then
 				local now = os.time()
 				local previousState = bobPomodoroRuntime.state
@@ -868,7 +891,9 @@ syncBobPomodoro = function()
 				syncBobPomodoro()
 			end
 		end),
-		{ "-lc", bobPomodoroCommand }
+		includeLast and { "pomodoro", "--show-stale", "--worked", "--last" }
+			or { "pomodoro", "--show-stale", "--worked" },
+		BOB_TASK_ENV
 	)
 
 	if not task then

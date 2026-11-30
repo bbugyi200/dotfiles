@@ -2,6 +2,7 @@
 #!/bin/bash
 
 # tailnet.conf: {{ include "private_dot_ssh/private_tailnet.conf.tmpl" | sha256sum }}
+# github.conf: {{ include "private_dot_ssh/private_github.conf" | sha256sum }}
 #
 # Ensure ~/.ssh/config Include's the chezmoi-managed tailnet host blocks.
 set -euo pipefail
@@ -22,5 +23,18 @@ elif ! grep -qE '^[[:space:]]*Include[[:space:]]+tailnet\.conf([[:space:]]|$)' "
   echo "Prepended tailnet Include to ${config}."
 else
   echo "Tailnet Include already present in ${config}."
+fi
+
+# Put the managed GitHub options first so they take precedence over any
+# unmanaged Host github.com blocks later in ~/.ssh/config.
+if [[ ! -f "${config}" ]]; then
+  printf 'Include github.conf\n' >"${config}"
+elif ! head -n 1 "${config}" | grep -qE '^[[:space:]]*Include[[:space:]]+github\.conf([[:space:]]|$)'; then
+  tmp="$(mktemp)"
+  printf 'Include github.conf\n' >"${tmp}"
+  cat "${config}" >>"${tmp}"
+  cat "${tmp}" >"${config}"
+  rm -f "${tmp}"
+  echo "Prepended GitHub Include to ${config}."
 fi
 {{ end -}}

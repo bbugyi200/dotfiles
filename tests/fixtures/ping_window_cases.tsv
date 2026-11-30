@@ -5,7 +5,7 @@ v1-lossy	1000	30	1000 hammerspoon 1000 000111111111111111111111111101	lossy	26/3
 v1-down	1000	30	1000 hammerspoon 1000 111111111111111111111111111110	down	29/30	#[fg=red]✗#[default] 29/30 | 	v1-down
 v1-offline-three	1000	30	1000 hammerspoon 1000 111111111111111111111111111000	offline	27/30	#[fg=white,bg=red,bold] ✗ 27/30 #[default] | 	v1-offline-three
 v1-offline-empty-replies	1000	30	1000 hammerspoon 1000 000000000000000000000000000000	offline	0/30	#[fg=white,bg=red,bold] ✗ 0/30 #[default] | 	v1-offline-empty-replies
-v1-stale	1000	30	1000 hammerspoon 993 111111111111111111111111111	stale	27/27	#[fg=#828bb8]◌ 27/27#[default] | 	v1-stale
+v1-stale	1000	30	1000 hammerspoon 984 111111111111111111111111111	stale	27/27	#[fg=#828bb8]◌ 27/27#[default] | 	v1-stale
 v1-waiting	1000	30	1000 hammerspoon 0 -	stale	–	#[fg=#828bb8]◌ –#[default] | 	v1-waiting
 ping-median-499	1000	30	1000 hammerspoon 1000 111 rtt=498,499,500	online	3/3	#[fg=green]✓#[default] 3/3 | 	ping-median-499
 ping-median-500	1000	30	1000 hammerspoon 1000 sss rtt=499,500,501	slow	0.5s	#[fg=#ffc777]✓#[default] 0.5s | 	ping-median-500
@@ -29,7 +29,7 @@ web-portal	1000	30	1000 hammerspoon 1000 000 web=portal,1000,120	offline	0/3	#[f
 two-misses-fail	1000	30	1000 hammerspoon 1000 100 web=fail,1000,-	down	1/3	#[fg=red]✗#[default] 1/3 | 	two-misses-fail
 checking-blocks-pill	1000	30	1000 hammerspoon 1000 000 check=1000	down	0/3	#[fg=red]✗#[default] 0/3 | 	checking-blocks-pill
 checking-age-ten	1000	30	1000 hammerspoon 1000 000 check=990	down	0/3	#[fg=red]✗#[default] 0/3 | 	checking-age-ten
-checking-expired-eleven	1000	30	1000 hammerspoon 1000 000 check=989	offline	0/3	#[fg=white,bg=red,bold] ✗ 0/3 #[default] | 	checking-expired-eleven
+checking-expired-eleven	1000	30	1000 hammerspoon 1000 000 check=981	offline	0/3	#[fg=white,bg=red,bold] ✗ 0/3 #[default] | 	checking-expired-eleven
 checking-future	1000	30	1000 hammerspoon 1000 000 check=1001	offline	0/3	#[fg=white,bg=red,bold] ✗ 0/3 #[default] | 	checking-future
 held-verdict-15	1000	30	1000 hammerspoon 1000 000 web=ok,975,120 check=990	web	web	#[fg=green]✓#[default] #[fg=#828bb8]web#[default] | 	held-verdict-15
 unheld-verdict-16	1000	30	1000 hammerspoon 1000 000 web=ok,974,120 check=990	down	0/3	#[fg=red]✗#[default] 0/3 | 	unheld-verdict-16
@@ -41,5 +41,5 @@ malformed-check	1000	30	1000 hammerspoon 1000 000 check=oops	offline	0/3	#[fg=wh
 duplicate-invalid-last	1000	30	1000 hammerspoon 1000 000 web=ok,1000,12 web=	offline	0/3	#[fg=white,bg=red,bold] ✗ 0/3 #[default] | 	duplicate-invalid-last
 slow-window-clamp	1000	3	1000 hammerspoon 1000 000sss	online		#[fg=green]✓#[default] | 	slow-window-clamp
 tmux-stale-web	1000	30	1000 tmux 1000 000 web=ok,980,120	offline	0/3	#[fg=white,bg=red,bold] ✗ 0/3 #[default] | 	tmux-stale-web
-stale-beats-web	1000	30	1000 hammerspoon 993 000 web=ok,1000,120	stale	0/3	#[fg=#828bb8]◌ 0/3#[default] | 	stale-beats-web
+stale-beats-web	1000	30	1000 hammerspoon 984 000 web=ok,1000,120	stale	0/3	#[fg=#828bb8]◌ 0/3#[default] | 	stale-beats-web
 slow-rounding	1000	30	1000 hammerspoon 1000 sss rtt=9950,9950,9950	slow	10s	#[fg=#ffc777]✓#[default] 10s | 	slow-rounding
