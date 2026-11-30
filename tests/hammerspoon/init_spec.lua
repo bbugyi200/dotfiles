@@ -223,7 +223,14 @@ local function make_task(env, command, callback, args)
 		started = false,
 		terminated = false,
 		start_calls = 0,
+		env = nil,
 	}
+
+	function task:setEnvironment(environment)
+		assert(not self.started, "setEnvironment must run before start")
+		self.env = environment
+		return self
+	end
 
 	function task:start()
 		self.started = true
@@ -334,9 +341,10 @@ local function make_hs(env)
 	}
 
 	hs.task = {
-		new = function(command, callback, args, task_env)
+		new = function(command, callback, args, ...)
+			-- Real hs.task.new ignores anything after the arguments table.
+			assert(select("#", ...) == 0, "hs.task.new takes no environment argument")
 			local task = make_task(env, command, callback, args)
-			task.env = task_env
 			if args and args[1] == "themes" then
 				table.remove(env.tasks)
 				table.insert(env.theme_tasks, task)
@@ -3061,6 +3069,8 @@ describe("Hammerspoon init Pomodoro countdown colors", function()
 		assert.is_true(command:find("--worked", 1, true) ~= nil)
 		assert.equals("themes list -a -f json", task_command_text(env.theme_tasks[1]))
 		assert.is_true(env.theme_tasks[1].command:match("/.cargo/bin/bob$") ~= nil)
+		assert.same(env.tasks[1].env, env.theme_tasks[1].env)
+		assert.is_nil(env.theme_tasks[1].env.DATE)
 	end)
 
 	it("prepends a hue swatch before the title and never tints the name", function()

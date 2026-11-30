@@ -443,8 +443,41 @@ function test_fresh_hammerspoon_heartbeat_renders_without_ping_or_flock() {
   assert_equals "${before}" "$(read_state)"
 }
 
+function test_hammerspoon_heartbeat_mid_tick_with_due_sample_skips_ping() {
+  # Hammerspoon writes its heartbeat once per 10 s tick, after the ping
+  # returns, so a sample can be a full interval old while its heartbeat is
+  # still fresh. tmux must keep reading, not race the next tick.
+  write_state "$((TEST_NOW - 11)) hammerspoon $((TEST_NOW - 12)) 11"
+  local before
+  before="$(read_state)"
+
+  local out="${TEST_TMP}/out"
+  run_tmux_ping >"${out}"
+  assert_equals "0" "$?"
+
+  assert_exact_output '#[fg=green]✓#[default] 2/2 | ' "${out}"
+  assert_equals "0" "$(call_count 'ping ')"
+  assert_equals "0" "$(call_count 'flock ')"
+  assert_equals "${before}" "$(read_state)"
+}
+
+function test_locked_hammerspoon_heartbeat_between_ticks_skips_ping() {
+  # While the Mac is locked Hammerspoon refreshes only its heartbeat, once per
+  # tick, so the sample goes stale; tmux must still not ping between ticks.
+  write_state "$((TEST_NOW - 9)) hammerspoon $((TEST_NOW - 600)) 11"
+  local before
+  before="$(read_state)"
+
+  run_tmux_ping >/dev/null
+  assert_equals "0" "$?"
+
+  assert_equals "0" "$(call_count 'ping ')"
+  assert_equals "0" "$(call_count 'flock ')"
+  assert_equals "${before}" "$(read_state)"
+}
+
 function test_hammerspoon_heartbeat_at_handoff_age_pings_and_claims_tmux() {
-  write_state "$((TEST_NOW - 10)) hammerspoon $((TEST_NOW - 10)) 11"
+  write_state "$((TEST_NOW - 15)) hammerspoon $((TEST_NOW - 15)) 11"
 
   local out="${TEST_TMP}/out"
   run_tmux_ping >"${out}"

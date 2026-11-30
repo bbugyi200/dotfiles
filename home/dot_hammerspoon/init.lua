@@ -733,13 +733,28 @@ local function cacheBobThemeCatalog(themesOutput)
 	end
 end
 
+-- hs.task.new takes (launchPath, callback[, streamCallback][, arguments]); the
+-- environment is only applied through setEnvironment, which replaces it whole.
+local function newBobTask(callback, args)
+	local task = hs.task.new(BOB_EXECUTABLE, callback, args)
+	if not task then
+		return nil
+	end
+	local environmentOk, environmentError = pcall(function()
+		task:setEnvironment(BOB_TASK_ENV)
+	end)
+	if not environmentOk then
+		hs.printf("bob task environment could not be set: %s", environmentError)
+	end
+	return task
+end
+
 local function syncBobThemes()
 	if bobPomodoroRuntime.themeTask then
 		return
 	end
 	local task
-	task = hs.task.new(
-		BOB_EXECUTABLE,
+	task = newBobTask(
 		guardedBobPomodoroCallback("theme task completion", function(exitCode, stdOut, stdErr)
 			if bobPomodoroRuntime.themeTask ~= task then
 				return
@@ -754,8 +769,7 @@ local function syncBobThemes()
 				hs.printf("bob themes list failed with exit code %s: %s", exitCode, trimText(stdErr))
 			end
 		end),
-		{ "themes", "list", "-a", "-f", "json" },
-		BOB_TASK_ENV
+		{ "themes", "list", "-a", "-f", "json" }
 	)
 	if not task then
 		hs.printf("bob themes task could not be created")
@@ -784,8 +798,7 @@ syncBobPomodoro = function(includeLast)
 	end
 
 	local task
-	task = hs.task.new(
-		BOB_EXECUTABLE,
+	task = newBobTask(
 		guardedBobPomodoroCallback("task completion", function(exitCode, stdOut, stdErr)
 			if bobPomodoroRuntime.task ~= task then
 				return
@@ -892,8 +905,7 @@ syncBobPomodoro = function(includeLast)
 			end
 		end),
 		includeLast and { "pomodoro", "--show-stale", "--worked", "--last" }
-			or { "pomodoro", "--show-stale", "--worked" },
-		BOB_TASK_ENV
+			or { "pomodoro", "--show-stale", "--worked" }
 	)
 
 	if not task then

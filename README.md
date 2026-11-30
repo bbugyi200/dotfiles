@@ -346,7 +346,7 @@ exists and falls back to pinging when Hammerspoon is not running, broken, or una
 write. That fallback is ping-only: it can show the slow tier from recorded RTTs, and it
 never runs a web check. Handover is self-healing in both directions: Hammerspoon claims
 the stream by writing its heartbeat and tmux backs off on its next redraw, while tmux
-resumes pinging within about 6 s when Hammerspoon stops. At most one extra ping happens
+resumes pinging within about 15 s when Hammerspoon stops. At most one extra ping happens
 during a handover. Nobody pings while the Mac is locked: Hammerspoon stops pinging but
 keeps refreshing its heartbeat, so tmux does not take over either. With Hammerspoon not
 running, tmux keeps working on its own.

@@ -83,3 +83,87 @@ function test_include_hook_hashes_the_template() {
   digest="$(sha256sum home/private_dot_ssh/private_tailnet.conf* | cut -d ' ' -f 1)"
   assert_contains "# tailnet.conf: ${digest}" "${rendered}"
 }
+
+function render_include_hook() {
+  sed 's/\.chezmoi\.hostname/"athena"/g' home/.chezmoiscripts/run_onchange_after_ensure_ssh_tailnet_include.tmpl |
+    chezmoi --source "${PWD}" execute-template >"${SSH_TEST_DIR}/hook.sh"
+}
+
+function run_include_hook() {
+  HOME="${SSH_TEST_DIR}/home" bash "${SSH_TEST_DIR}/hook.sh" >/dev/null
+}
+
+function test_include_hook_hashes_the_github_options() {
+  local digest
+  render_include_hook
+  digest="$(sha256sum home/private_dot_ssh/private_github.conf | cut -d ' ' -f 1)"
+  assert_contains "# github.conf: ${digest}" "$(cat "${SSH_TEST_DIR}/hook.sh")"
+}
+
+function test_include_hook_creates_config_with_github_first() {
+  render_include_hook
+  run_include_hook
+  assert_same $'Include github.conf\nInclude tailnet.conf' "$(cat "${SSH_TEST_DIR}/home/.ssh/config")"
+}
+
+function test_include_hook_prepends_github_once() {
+  local config="${SSH_TEST_DIR}/home/.ssh/config"
+  mkdir -p "${SSH_TEST_DIR}/home/.ssh"
+  printf 'Include tailnet.conf\n\nHost github-bob\n  HostName github.com\n' >"${config}"
+  render_include_hook
+  run_include_hook
+  run_include_hook
+  assert_same "Include github.conf" "$(head -n 1 "${config}")"
+  assert_same "1" "$(grep -c 'Include github.conf' "${config}")"
+  assert_contains "Host github-bob" "$(cat "${config}")"
+}
+
+function test_include_hook_moves_a_buried_github_include_to_the_top() {
+  local config="${SSH_TEST_DIR}/home/.ssh/config"
+  mkdir -p "${SSH_TEST_DIR}/home/.ssh"
+  printf 'Host *\n  ForwardAgent yes\nInclude github.conf\n' >"${config}"
+  render_include_hook
+  run_include_hook
+  assert_same "Include github.conf" "$(head -n 1 "${config}")"
+  assert_same "1" "$(grep -c 'Include github.conf' "${config}")"
+  assert_same "1" "$(grep -c 'Include tailnet.conf' "${config}")"
+}
+
+function test_github_options_multiplex_without_replacing_unmanaged_hosts() {
+  local target config
+  cp home/private_dot_ssh/private_github.conf "${SSH_TEST_DIR}/github.conf"
+  render_tailnet apollo
+  {
+    printf 'Include %s/github.conf\n' "${SSH_TEST_DIR}"
+    printf 'Include %s/tailnet.conf\n' "${SSH_TEST_DIR}"
+    printf 'Host github-bob\n  HostName github.com\n  User git\n'
+    printf '  IdentityFile ~/.ssh/id_bob\n  ControlMaster no\n'
+  } >"${SSH_TEST_DIR}/config"
+  for target in github-bob github.com; do
+    config="$(effective_config "${target}")"
+    assert_contains "controlmaster auto" "${config}"
+    assert_contains "controlpath ${HOME}/.ssh/cm-${target}-" "${config}"
+    assert_contains "controlpersist 600" "${config}"
+  done
+  config="$(effective_config github-bob)"
+  assert_contains "hostname github.com" "${config}"
+  assert_contains "identityfile ~/.ssh/id_bob" "${config}"
+  config="$(effective_config github.com)"
+  assert_contains "identityfile ~/.ssh/id_rsa" "${config}"
+}
+
+function test_github_aliases_with_different_keys_never_share_a_master() {
+  # Both aliases resolve to git@github.com:22, so %C alone would hash them to
+  # one socket and the second alias would ride the first alias's key.
+  cp home/private_dot_ssh/private_github.conf "${SSH_TEST_DIR}/github.conf"
+  {
+    printf 'Include %s/github.conf\n' "${SSH_TEST_DIR}"
+    printf 'Host github-bob\n  HostName github.com\n  User git\n  IdentityFile ~/.ssh/id_bob\n'
+    printf 'Host github.com\n  User git\n  IdentityFile ~/.ssh/id_service\n'
+  } >"${SSH_TEST_DIR}/config"
+  local bob_path service_path
+  bob_path="$(effective_config github-bob | grep '^controlpath ')"
+  service_path="$(effective_config github.com | grep '^controlpath ')"
+  assert_not_empty "${bob_path}"
+  assert_not_same "${bob_path}" "${service_path}"
+}

@@ -2,12 +2,35 @@
 #!/bin/sh
 
 # com.bbugyi.bob-vault-sync: {{ include "Library/LaunchAgents/com.bbugyi.bob-vault-sync.plist" | sha256sum }}
+#
+# Reload the vault-sync LaunchAgent so a changed plist (such as StartInterval)
+# takes effect without a logout.
 set -eu
 
 label="com.bbugyi.bob-vault-sync"
 domain="gui/$(id -u)"
+service="${domain}/${label}"
 plist="${HOME}/Library/LaunchAgents/${label}.plist"
 
-launchctl bootout "${domain}" "${plist}" >/dev/null 2>&1 || true
-launchctl bootstrap "${domain}" "${plist}"
+launchctl bootout "${service}" >/dev/null 2>&1 || true
+
+# bootout can return while a running sync is still registered, and bootstrap
+# then fails with "5: Input/output error". Wait up to 10 s for it to go away.
+tries=0
+while launchctl print "${service}" >/dev/null 2>&1 && [ "${tries}" -lt 50 ]; do
+  tries=$((tries + 1))
+  sleep 0.2
+done
+
+tries=0
+until launchctl bootstrap "${domain}" "${plist}"; do
+  tries=$((tries + 1))
+  if [ "${tries}" -ge 5 ]; then
+    echo "Could not load ${label}; vault sync is stopped until it loads." >&2
+    echo "Retry: launchctl bootstrap ${domain} ${plist}" >&2
+    exit 1
+  fi
+  sleep 1
+done
+echo "Reloaded ${label}."
 {{ end -}}

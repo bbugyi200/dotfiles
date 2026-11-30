@@ -26,15 +26,15 @@ else
 fi
 
 # Put the managed GitHub options first so they take precedence over any
-# unmanaged Host github.com blocks later in ~/.ssh/config.
-if [[ ! -f "${config}" ]]; then
-  printf 'Include github.conf\n' >"${config}"
-elif ! head -n 1 "${config}" | grep -qE '^[[:space:]]*Include[[:space:]]+github\.conf([[:space:]]|$)'; then
+# unmanaged Host github.com blocks later in ~/.ssh/config. A github.conf
+# Include that is not on line 1 is moved there, never duplicated.
+github_include='^[[:space:]]*Include[[:space:]]+github\.conf([[:space:]]|$)'
+if ! head -n 1 "${config}" | grep -qE "${github_include}"; then
   tmp="$(mktemp)"
   printf 'Include github.conf\n' >"${tmp}"
-  cat "${config}" >>"${tmp}"
+  grep -vE "${github_include}" "${config}" >>"${tmp}" || true
   cat "${tmp}" >"${config}"
   rm -f "${tmp}"
-  echo "Prepended GitHub Include to ${config}."
+  echo "Moved GitHub Include to the top of ${config}."
 fi
 {{ end -}}
