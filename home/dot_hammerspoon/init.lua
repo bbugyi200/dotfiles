@@ -225,8 +225,22 @@ local function parseBobPomodoroIdle(rawOutput)
 		return nil
 	end
 	rest = trimText(rest or "")
+	local idle = { workedMinutes = workedMinutes }
+	if rest:match("^%[GAPS") then
+		local gaps_text, coverage, after_gaps = rest:match("^%[GAPS (%d+)m (%d+%%)%](.*)$")
+		if not gaps_text then
+			return nil
+		end
+		local gapMinutes = tonumber(gaps_text)
+		if not gapMinutes then
+			return nil
+		end
+		idle.gapMinutes = gapMinutes
+		idle.gapCoverage = coverage
+		rest = trimText(after_gaps or "")
+	end
 	if rest == "" then
-		return { workedMinutes = workedMinutes }
+		return idle
 	end
 	local startHourText, startMinuteText, endHourText, endMinuteText, taskText =
 		rest:match("^%[LAST (%d%d)(%d%d)%-(%d%d)(%d%d)%]%s*(.*)$")
@@ -249,14 +263,12 @@ local function parseBobPomodoroIdle(rawOutput)
 	then
 		return nil
 	end
-	return {
-		workedMinutes = workedMinutes,
-		lastStartHour = startHour,
-		lastStartMinute = startMinute,
-		lastEndHour = endHour,
-		lastEndMinute = endMinute,
-		lastTaskText = trimText(taskText or ""),
-	}
+	idle.lastStartHour = startHour
+	idle.lastStartMinute = startMinute
+	idle.lastEndHour = endHour
+	idle.lastEndMinute = endMinute
+	idle.lastTaskText = trimText(taskText or "")
+	return idle
 end
 
 local function parseBobPomodoroWorked(rawOutput)
@@ -562,7 +574,13 @@ end
 local syncBobPomodoro
 local requestBobPomodoroResync
 
-local function bobPomodoroMissingShownEpoch(previousState, now)
+local function bobPomodoroMissingShownEpoch(previousState, now, lastEndEpoch)
+	if type(lastEndEpoch) == "number" then
+		if lastEndEpoch <= now then
+			return lastEndEpoch
+		end
+		return now
+	end
 	if
 		type(previousState) == "table"
 		and previousState.status == "missing"
@@ -642,6 +660,12 @@ local function buildBobPomodoroMenuItems()
 		end
 		table.insert(items, 2, { title = last_label .. " ended at " .. state.lastStopTime, disabled = true })
 	end
+	-- Inserts stack at index 2: reminder, then last-end, then Gap Time, so the
+	-- idle menu reads worked, Gap Time, last end, next reminder.
+	local gap_line = PomodoroCountdown.format_gap_time_line(state.gapMinutes, state.gapCoverage)
+	if gap_line ~= nil then
+		table.insert(items, 2, { title = gap_line, disabled = true })
+	end
 	return items
 end
 
@@ -659,12 +683,18 @@ local function updateBobPomodoroTooltip()
 			theme_label = theme_label .. " (" .. tostring(state.duration) .. ")"
 		end
 		tooltip = theme_label .. "\nStops at " .. state.stopTime .. "\n" .. state.rawOutput
-	elseif state.status == "missing" and state.lastStopTime ~= nil and state.lastTheme ~= nil then
-		local last_label = state.lastTheme
-		if state.lastDuration ~= nil and tostring(state.lastDuration) ~= "" then
-			last_label = last_label .. " (" .. tostring(state.lastDuration) .. ")"
+	elseif state.status == "missing" then
+		local gap_line = PomodoroCountdown.format_gap_time_line(state.gapMinutes, state.gapCoverage)
+		if gap_line ~= nil then
+			tooltip = tooltip .. "\n" .. gap_line
 		end
-		tooltip = state.rawOutput .. "\n" .. last_label .. " ended at " .. state.lastStopTime
+		if state.lastStopTime ~= nil and state.lastTheme ~= nil then
+			local last_label = state.lastTheme
+			if state.lastDuration ~= nil and tostring(state.lastDuration) ~= "" then
+				last_label = last_label .. " (" .. tostring(state.lastDuration) .. ")"
+			end
+			tooltip = tooltip .. "\n" .. last_label .. " ended at " .. state.lastStopTime
+		end
 	end
 
 	menuBarItem:setTooltip(tooltip)
@@ -789,12 +819,22 @@ local function syncBobThemes()
 	end
 end
 
-syncBobPomodoro = function(includeLast)
+local function bobPomodoroSyncArgs(level)
+	if level >= 2 then
+		return { "pomodoro", "--show-stale", "--worked", "--last", "--gaps" }
+	end
+	if level >= 1 then
+		return { "pomodoro", "--show-stale", "--worked", "--last" }
+	end
+	return { "pomodoro", "--show-stale", "--worked" }
+end
+
+syncBobPomodoro = function(level)
 	if bobPomodoroRuntime.task then
 		return
 	end
-	if includeLast == nil then
-		includeLast = true
+	if type(level) ~= "number" then
+		level = 2
 	end
 
 	local task
@@ -807,9 +847,9 @@ syncBobPomodoro = function(includeLast)
 			local followUpRequested = bobPomodoroRuntime.resyncRequested
 			bobPomodoroRuntime.resyncRequested = false
 
-			if exitCode == 2 and includeLast then
+			if exitCode == 2 and level > 0 then
 				bobPomodoroRuntime.resyncRequested = followUpRequested
-				syncBobPomodoro(false)
+				syncBobPomodoro(level - 1)
 				return
 			end
 
@@ -845,16 +885,19 @@ syncBobPomodoro = function(includeLast)
 			if idle ~= nil then
 				local now = os.time()
 				local previousState = bobPomodoroRuntime.state
+				local lastEndEpoch = nil
 				local state = {
 					rawOutput = "No current Pomodoro · "
 						.. PomodoroCountdown.format_worked(idle.workedMinutes)
 						.. " worked today",
 					status = "missing",
 					lastSyncEpoch = now,
-					missingShownEpoch = bobPomodoroMissingShownEpoch(previousState, now),
 					workedMinutes = idle.workedMinutes,
+					gapMinutes = idle.gapMinutes,
+					gapCoverage = idle.gapCoverage,
 				}
 				if idle.lastEndHour ~= nil then
+					lastEndEpoch = todayEndEpoch(idle.lastEndHour, idle.lastEndMinute)
 					state.lastStopTime = PomodoroCountdown.format_stop_time(idle.lastEndHour, idle.lastEndMinute)
 					state.lastTheme = PomodoroCountdown.normalize_theme(idle.lastTaskText)
 					state.lastDuration = PomodoroCountdown.format_duration(
@@ -866,6 +909,7 @@ syncBobPomodoro = function(includeLast)
 						)
 					)
 				end
+				state.missingShownEpoch = bobPomodoroMissingShownEpoch(previousState, now, lastEndEpoch)
 				bobPomodoroRuntime.state = state
 				updateBobPomodoroTooltip()
 				renderBobPomodoroMenu()
@@ -904,8 +948,7 @@ syncBobPomodoro = function(includeLast)
 				syncBobPomodoro()
 			end
 		end),
-		includeLast and { "pomodoro", "--show-stale", "--worked", "--last" }
-			or { "pomodoro", "--show-stale", "--worked" }
+		bobPomodoroSyncArgs(level)
 	)
 
 	if not task then

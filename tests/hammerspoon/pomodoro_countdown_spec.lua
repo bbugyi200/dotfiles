@@ -586,6 +586,29 @@ describe("Hammerspoon Pomodoro countdown presentation", function()
 		assert.is_nil(countdown.duration_minutes("09", 50, 10, 15))
 	end)
 
+	it("formats Gap Time with bob's hour-and-padded-minute display", function()
+		for _, case in ipairs({
+			{ 0, "0m" },
+			{ 5, "5m" },
+			{ 59, "59m" },
+			{ 60, "1h 00m" },
+			{ 85, "1h 25m" },
+			{ 360, "6h 00m" },
+			{ 360.9, "6h 00m" },
+		}) do
+			assert.equals(case[2], countdown.format_gap_time(case[1]))
+		end
+		assert.is_nil(countdown.format_gap_time(nil))
+		for _, minutes in ipairs({ -1, 0 / 0, math.huge }) do
+			assert.is_nil(countdown.format_gap_time(minutes))
+		end
+		assert.equals("Gap time today 6h 00m · 37% tracked", countdown.format_gap_time_line(360, "37%"))
+		assert.equals("Gap time today 15m · 75% tracked", countdown.format_gap_time_line(15, "75%"))
+		assert.is_nil(countdown.format_gap_time_line(nil, "37%"))
+		assert.is_nil(countdown.format_gap_time_line(360, nil))
+		assert.is_nil(countdown.format_gap_time_line(360, ""))
+	end)
+
 	it("formats durations as whole minutes without hour conversion", function()
 		assert.equals("5m", countdown.format_duration(5))
 		assert.equals("50m", countdown.format_duration(50))

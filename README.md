@@ -158,9 +158,9 @@ colored `■` (`hs.styledtext`) before the name, using that hue's light or dark 
 the menu-bar appearance. Composite names such as `BOB + DECKS` get one square per
 component. The title text itself is never tinted: red and green already mean overdue and
 worked. Hue comes from `bob themes list -a -f json` on the same re-sync as
-`bob pomodoro --show-stale --worked --last` and is cached until the next re-sync. An
-exempt theme, a name the catalog does not know, or a failed/unparsable themes call means
-no swatch and an unchanged title. The 🍅 sits immediately before the countdown,
+`bob pomodoro --show-stale --worked --last --gaps` and is cached until the next re-sync.
+An exempt theme, a name the catalog does not know, or a failed/unparsable themes call
+means no swatch and an unchanged title. The 🍅 sits immediately before the countdown,
 separated by exactly one ordinary space (plus the padded overdue status's own
 no-break-space margin), so it identifies the digits to its right. The 🍅 accompanies
 current-session countdowns and overdue status only; the idle item has no tomato. While
@@ -207,47 +207,55 @@ session, the item shows today's worked total as `<H>h<M>m`, supplied by bob's
 `[WORKED <minutes>m]` line from today's closed Pomodoros. The label is green (`#30d158`)
 with no tomato; for example, `95m` is `1h35m`. Between each 10-second flash step it
 rests for a Fibonacci number of minutes — 1m, 1m, 2m, 3m, 5m, 8m, … uncapped — so the
-steps fall at 1:00, 2:10, 4:20, 7:30, 12:40, 20:50, … counted from when it appeared
-while it stays up: bold green text alternates at 1 Hz with a filled pill of dark
-forest-green `#062E14` on `#30d158`, the same cadence as `OVERDUE`. Each step names the
-rest it just took as `φ Nm` (`⇥ 14:35 · 1h35m φ 5m`), shown through the whole step in
-both frames and gone between steps. The whole label is one pill with a regular-weight
-`φ` separator. Its width changes at reminder-step boundaries and when today's worked
-total changes, which only happens when the ledger changes. The sequence re-anchors when
-the label appears (after a session ends, after a command or parse failure hides the
-item, or after a Hammerspoon reload) and when the Mac wakes or unlocks while it is
-showing, always restarting at `φ 1m`. Both idle frames pad the pill with a no-break
-space at its outer edges so the item never changes width mid-step. Theme, duration,
-separator, arrow, stop time, `⇥` mark, and the tomato stay in the ordinary foreground.
-Theme swatches are the one exception: they use the catalog hue's light/dark hex and
-never color the name. A mid-tone wallpaper directly under a transparent menu bar can
-undercut any fixed color, including the system's own labels; turning on Accessibility ›
-Display › Reduce transparency restores a uniform surface.
+steps fall at 1:00, 2:10, 4:20, 7:30, 12:40, 20:50, … counted from today's last closed
+end when bob's `[LAST HHMM-HHMM]` token is present, so `φ Nm` tracks the true open gap,
+and from when the idle label appeared when no last end is known: bold green text
+alternates at 1 Hz with a filled pill of dark forest-green `#062E14` on `#30d158`, the
+same cadence as `OVERDUE`. Each step names the rest it just took as `φ Nm`
+(`⇥ 14:35 · 1h35m φ 5m`), shown through the whole step in both frames and gone between
+steps. The whole label is one pill with a regular-weight `φ` separator. Its width
+changes at reminder-step boundaries and when today's worked total changes, which only
+happens when the ledger changes. Without a last end, the sequence re-anchors when the
+label appears (after a session ends, after a command or parse failure hides the item, or
+after a Hammerspoon reload) and when the Mac wakes or unlocks while it is showing,
+always restarting at `φ 1m`. With a last end, wake and unlock keep that ledger end. Both
+idle frames pad the pill with a no-break space at its outer edges so the item never
+changes width mid-step. Theme, duration, separator, arrow, stop time, `⇥` mark, and the
+tomato stay in the ordinary foreground. Theme swatches are the one exception: they use
+the catalog hue's light/dark hex and never color the name. A mid-tone wallpaper directly
+under a transparent menu bar can undercut any fixed color, including the system's own
+labels; turning on Accessibility › Display › Reduce transparency restores a uniform
+surface.
 
 Long themes are bounded to 24 Unicode code points including the final ellipsis; the full
 theme stays in the tooltip and dropdown. The tooltip leads with `full theme (duration)`
 and `Stops at HH:MM`, and the dropdown first item is `full theme (duration) → HH:MM`;
 without a known duration they stay as `full theme` and `full theme → HH:MM`. The tooltip
 and dropdown carry no tomato and keep the raw `bob pomodoro` line and `Last sync`
-details. Without a session, the tooltip is `No current Pomodoro · 3h50m worked today`
-plus a second line `BUILD (5m) ended at 14:35` when a last end is known (without a known
-duration it reads `BUILD ended at 14:35`). Without a session, the dropdown's first row
-names today's worked total, the second row names the last closed session as
-`BUILD (5m) ended at 14:35`, and it also shows a disabled
-`Next reminder at HH:MM · φ Nm` row previewing the next flash step. At and after ten
-minutes overdue, the `OVERDUE` badge flashes between red text and white-on-red; in every
-state only the status run ever flashes, and the swatches, theme, duration, arrow, stop
-time, separator, `⇥` mark, and tomato never do. The menu re-syncs within about a second
-when today's daily note changes on disk (an Obsidian edit, a `bob` command, or a
-vault-sync pull), polls `bob pomodoro --show-stale --worked --last` every 60 seconds as
-a safety net (every 15 seconds if the file watcher cannot start), refreshes on wake and
-unlock, offers a manual Refresh item, and re-syncs once when crossing zero. A
-`[WORKED <minutes>m]` result shows the worked total, an empty result falls back to
-`NO POMODORO`, and command or parse failures hide the item. The dropdown shows a
-snapshot taken when it opens, stays open while the title keeps updating, and shows fresh
-details when reopened. The Mac's installed `bob` must support `--worked` before this
-config is applied; a `bob` that rejects `--last` (exit 2) gets one retry without it, so
-the item keeps the worked-only title until `bob` is upgraded.
+details. Without a session, the tooltip is `No current Pomodoro · 3h50m worked today`,
+then a disabled Gap Time line `Gap time today 6h 00m · 37% tracked` when bob's
+`[GAPS <minutes>m <percent>%]` token is present (omitted when there is no span), plus
+`BUILD (5m) ended at 14:35` when a last end is known (without a known duration it reads
+`BUILD ended at 14:35`). The title stays the worked total with the optional `⇥` mark;
+Gap Time never appears there. Without a session, the dropdown's first row names today's
+worked total, the next disabled row is that Gap Time line when the token is present, the
+next names the last closed session as `BUILD (5m) ended at 14:35`, and it also shows a
+disabled `Next reminder at HH:MM · φ Nm` row previewing the next flash step. At and
+after ten minutes overdue, the `OVERDUE` badge flashes between red text and
+white-on-red; in every state only the status run ever flashes, and the swatches, theme,
+duration, arrow, stop time, separator, `⇥` mark, and tomato never do. The menu re-syncs
+within about a second when today's daily note changes on disk (an Obsidian edit, a `bob`
+command, or a vault-sync pull), polls `bob pomodoro --show-stale --worked --last --gaps`
+every 60 seconds as a safety net (every 15 seconds if the file watcher cannot start),
+refreshes on wake and unlock, offers a manual Refresh item, and re-syncs once when
+crossing zero. A `[WORKED <minutes>m]` result shows the worked total, an empty result
+falls back to `NO POMODORO`, and command or parse failures hide the item. Unknown idle
+tokens other than the optional `[GAPS …]` and `[LAST …]` also hide the item. The
+dropdown shows a snapshot taken when it opens, stays open while the title keeps
+updating, and shows fresh details when reopened. The Mac's installed `bob` must support
+`--worked` before this config is applied; a `bob` that rejects `--gaps` (exit 2) retries
+without it, keeping `--last`, and a `bob` that also rejects `--last` gets one more retry
+without it, so the item keeps the worked-only title until `bob` is upgraded.
 
 ## Highlights tab keys
 

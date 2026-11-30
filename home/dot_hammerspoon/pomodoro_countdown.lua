@@ -248,6 +248,34 @@ function M.format_worked(minutes)
 	return string.format("%dh%dm", hours, minute_part)
 end
 
+function M.format_gap_time(minutes)
+	if not is_finite_number(minutes) or minutes < 0 then
+		return nil
+	end
+	local whole_minutes = math.floor(minutes)
+	local hours = math.floor(whole_minutes / 60)
+	local rest = whole_minutes % 60
+	if hours > 0 then
+		return string.format("%dh %02dm", hours, rest)
+	end
+	return string.format("%dm", rest)
+end
+
+function M.format_gap_time_line(minutes, coverage)
+	local display = M.format_gap_time(minutes)
+	if display == nil then
+		return nil
+	end
+	if type(coverage) ~= "string" then
+		return nil
+	end
+	local percent = trim(coverage)
+	if percent == "" then
+		return nil
+	end
+	return "Gap time today " .. display .. " · " .. percent .. " tracked"
+end
+
 function M.idle_title(context)
 	local worked_minutes = type(context) == "table" and context.workedMinutes or nil
 	return M.format_worked(worked_minutes) or M.NO_POMODORO_TITLE

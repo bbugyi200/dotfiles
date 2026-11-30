@@ -215,6 +215,18 @@ local function json_decode(text)
 	return parse_value()
 end
 
+local function args_has(args, flag)
+	if type(args) ~= "table" then
+		return false
+	end
+	for _, arg in ipairs(args) do
+		if arg == flag then
+			return true
+		end
+	end
+	return false
+end
+
 local function make_task(env, command, callback, args)
 	local task = {
 		command = command,
@@ -238,9 +250,16 @@ local function make_task(env, command, callback, args)
 		local completion = nil
 		if args and args[1] == "themes" then
 			completion = env.theme_completion
+		elseif args and args[1] == "pomodoro" then
+			if args_has(args, "--gaps") then
+				completion = env.task_completion
+			elseif args_has(args, "--last") then
+				completion = env.last_completion or env.task_completion
+			else
+				completion = env.fallback_completion or env.task_completion
+			end
 		else
-			completion = args and args[1] == "pomodoro" and args[4] == nil and env.fallback_completion
-				or env.task_completion
+			completion = env.task_completion
 		end
 		if callback and completion then
 			callback(completion.exit_code, completion.stdout, completion.stderr)
@@ -503,6 +522,7 @@ local function setup_hammerspoon_init_environment(options)
 		valid_font_calls = {},
 		json_decode_calls = {},
 		task_completion = options.task_completion,
+		last_completion = options.last_completion,
 		fallback_completion = options.fallback_completion,
 		theme_completion = options.theme_completion,
 		reload_calls = 0,
@@ -1026,11 +1046,11 @@ describe("Hammerspoon init", function()
 		assert.equals("No current Pomodoro · 2h0m worked today", runtime.menu.tooltip)
 	end)
 
-	it("requests --last with an exit-2 fallback to the worked-only view", function()
+	it("requests --gaps with an exit-2 fallback through --last to the worked-only view", function()
 		local ok, error_message, env = load_init_with()
 		assert.is_true(ok, error_message)
 		local command = task_command_text(env.tasks[1])
-		assert.equals("pomodoro --show-stale --worked --last", command)
+		assert.equals("pomodoro --show-stale --worked --last --gaps", command)
 		assert.is_true(env.tasks[1].command:match("/.cargo/bin/bob$") ~= nil)
 		assert.same({
 			HOME = os.getenv("HOME"),
@@ -1122,6 +1142,11 @@ describe("Hammerspoon init", function()
 		for _, stdout in ipairs({
 			"[WORKED 95m] [LAST 2560-0000]",
 			"[WORKED 95m] junk",
+			"[WORKED 95m] [GAPS 360m]",
+			"[WORKED 95m] [GAPS 360m 37]",
+			"[WORKED 95m] [GAPS 360 37%]",
+			"[WORKED 95m] [FOO 1]",
+			"[WORKED 95m] [GAPS 360m 37%] junk",
 		}) do
 			local ok, error_message = load_init_with({
 				task_completion = { exit_code = 0, stdout = stdout, stderr = "" },
@@ -1130,6 +1155,140 @@ describe("Hammerspoon init", function()
 			assert.is_nil(_G.BobPomodoroCountdown.state, stdout)
 			assert.is_true(_G.BobPomodoroCountdown.menu.removed, stdout)
 		end
+	end)
+
+	it("shows Gap Time tooltip and dropdown lines without changing the idle title", function()
+		local restore_clock, fixed = freeze_clock()
+		local ok, error_message = load_init_with({
+			task_completion = {
+				exit_code = 0,
+				stdout = "[WORKED 175m] [GAPS 360m 37%] [LAST 1700-1710] — READ",
+				stderr = "",
+			},
+		})
+		assert.is_true(ok, error_message)
+
+		local runtime = _G.BobPomodoroCountdown
+		assert.equals("missing", runtime.state.status)
+		assert.equals(175, runtime.state.workedMinutes)
+		assert.equals(360, runtime.state.gapMinutes)
+		assert.equals("37%", runtime.state.gapCoverage)
+		assert.equals("17:10", runtime.state.lastStopTime)
+		assert.equals("READ", runtime.state.lastTheme)
+
+		local gap_line = "Gap time today 6h 00m · 37% tracked"
+		local worked_output = "No current Pomodoro · 2h55m worked today"
+		assert.equals(worked_output .. "\n" .. gap_line .. "\nREAD (10m) ended at 17:10", runtime.menu.tooltip)
+
+		local items = menu_items(runtime.menu)
+		assert.equals(worked_output, items[1].title)
+		assert.equals(gap_line, items[2].title)
+		assert.is_true(items[2].disabled)
+		assert.equals("READ (10m) ended at 17:10", items[3].title)
+		assert.is_true(items[4].title:find("Next reminder at", 1, true) ~= nil)
+
+		local title = title_text(runtime.menu.title)
+		assert.is_true(title:find("⇥ 17:10 ·", 1, true) ~= nil)
+		assert.is_true(title:find("2h55m", 1, true) ~= nil)
+		assert.is_nil(title:find("Gap time", 1, true))
+		assert.is_nil(title:find("6h 00m", 1, true))
+		assert.is_nil(title:find("🍅", 1, true))
+		restore_clock()
+		assert.equals(fixed, runtime.state.lastSyncEpoch)
+	end)
+
+	it("shows the Gap Time line without a last-end row when the day has a span but no LAST token", function()
+		local ok, error_message = load_init_with({
+			task_completion = {
+				exit_code = 0,
+				stdout = "[WORKED 45m] [GAPS 15m 75%]",
+				stderr = "",
+			},
+		})
+		assert.is_true(ok, error_message)
+		local runtime = _G.BobPomodoroCountdown
+		assert.equals(15, runtime.state.gapMinutes)
+		assert.equals("75%", runtime.state.gapCoverage)
+		assert.is_nil(runtime.state.lastStopTime)
+		local gap_line = "Gap time today 15m · 75% tracked"
+		assert.equals("No current Pomodoro · 0h45m worked today\n" .. gap_line, runtime.menu.tooltip)
+		local items = menu_items(runtime.menu)
+		assert.equals(gap_line, items[2].title)
+		assert.is_true(items[3].title:find("Next reminder at", 1, true) ~= nil)
+		assert.is_nil(title_text(runtime.menu.title):find("Gap time", 1, true))
+	end)
+
+	it("anchors the missing reminder to today's last end so phi tracks the open gap", function()
+		local last_end = today_at(17, 10)
+		local now = last_end + 60
+		local restore_clock = freeze_clock_at(now)
+		local ok, error_message, env = load_init_with({
+			task_completion = {
+				exit_code = 0,
+				stdout = "[WORKED 175m] [GAPS 360m 37%] [LAST 1700-1710] — READ",
+				stderr = "",
+			},
+		})
+		assert.is_true(ok, error_message)
+		local runtime = _G.BobPomodoroCountdown
+		assert.equals(last_end, runtime.state.missingShownEpoch)
+
+		runtime.tickTimer.callback()
+		local reminder_title = title_text(env.menu_title_calls[#env.menu_title_calls].title)
+		assert.is_true(reminder_title:find("⇥ 17:10 ·", 1, true) ~= nil)
+		assert.is_true(reminder_title:find("φ 1m", 1, true) ~= nil)
+
+		runtime.task = nil
+		runtime.syncTimer.callback()
+		assert.equals(last_end, runtime.state.missingShownEpoch)
+		restore_clock()
+	end)
+
+	it("keeps the app-local reminder anchor when no last end is known", function()
+		local restore_clock, fixed = freeze_clock()
+		local ok, error_message, env = load_init_with({
+			task_completion = { exit_code = 0, stdout = "[WORKED 95m] [GAPS 15m 80%]", stderr = "" },
+		})
+		assert.is_true(ok, error_message)
+		local runtime = _G.BobPomodoroCountdown
+		assert.equals(fixed, runtime.state.missingShownEpoch)
+		assert.equals(15, runtime.state.gapMinutes)
+
+		restore_clock()
+		restore_clock = freeze_clock_at(fixed + 90)
+		runtime.task = nil
+		runtime.syncTimer.callback()
+		assert.equals(fixed, runtime.state.missingShownEpoch)
+		restore_clock()
+		assert.is_not_nil(env)
+	end)
+
+	it("re-anchors wake and unlock to last end when LAST is present", function()
+		local last_end = today_at(14, 35)
+		local now = last_end + 300
+		local restore_clock = freeze_clock_at(now)
+		local ok, error_message, env = load_init_with({
+			task_completion = {
+				exit_code = 0,
+				stdout = "[WORKED 230m] [LAST 1430-1435] — BUILD",
+				stderr = "",
+			},
+		})
+		assert.is_true(ok, error_message)
+		local runtime = _G.BobPomodoroCountdown
+		assert.equals(last_end, runtime.state.missingShownEpoch)
+
+		for _, eventType in ipairs({
+			_G.hs.caffeinate.watcher.systemDidWake,
+			_G.hs.caffeinate.watcher.screensDidWake,
+			_G.hs.caffeinate.watcher.screensDidUnlock,
+		}) do
+			runtime.task = nil
+			runtime.wakeWatcher.callback(eventType)
+			assert.equals(last_end, runtime.state.missingShownEpoch)
+		end
+		restore_clock()
+		assert.is_not_nil(env)
 	end)
 
 	it("clears the active context when moving to idle with a last end", function()
@@ -1211,16 +1370,53 @@ describe("Hammerspoon init", function()
 		assert.is_not_nil(untitled_env)
 	end)
 
-	it("retries the direct bob call without --last only on exit 2", function()
+	it("retries the direct bob call without --gaps then without --last only on exit 2", function()
 		local ok, error_message, env = load_init_with({
-			task_completion = { exit_code = 2, stdout = "", stderr = "unsupported --last" },
+			task_completion = { exit_code = 2, stdout = "", stderr = "unsupported --gaps" },
 			fallback_completion = { exit_code = 0, stdout = "[WORKED 25m]", stderr = "" },
 		})
 		assert.is_true(ok, error_message)
-		assert.equals(2, #env.tasks)
-		assert.equals("pomodoro --show-stale --worked --last", task_command_text(env.tasks[1]))
-		assert.equals("pomodoro --show-stale --worked", task_command_text(env.tasks[2]))
+		assert.equals(3, #env.tasks)
+		assert.equals("pomodoro --show-stale --worked --last --gaps", task_command_text(env.tasks[1]))
+		assert.equals("pomodoro --show-stale --worked --last", task_command_text(env.tasks[2]))
+		assert.equals("pomodoro --show-stale --worked", task_command_text(env.tasks[3]))
 		assert.equals("missing", _G.BobPomodoroCountdown.state.status)
+	end)
+
+	it("does not fall back when --gaps fails with a non-2 exit", function()
+		local ok, error_message, env = load_init_with({
+			task_completion = { exit_code = 1, stdout = "", stderr = "boom" },
+			last_completion = {
+				exit_code = 0,
+				stdout = "[WORKED 25m] [LAST 1430-1435] — BUILD",
+				stderr = "",
+			},
+			fallback_completion = { exit_code = 0, stdout = "[WORKED 25m]", stderr = "" },
+		})
+		assert.is_true(ok, error_message)
+		assert.equals(1, #env.tasks)
+		assert.equals("pomodoro --show-stale --worked --last --gaps", task_command_text(env.tasks[1]))
+		assert.is_nil(_G.BobPomodoroCountdown.state)
+		assert.is_true(_G.BobPomodoroCountdown.menu.removed)
+	end)
+
+	it("stops the fallback at --last when older bob only rejects --gaps", function()
+		local ok, error_message, env = load_init_with({
+			task_completion = { exit_code = 2, stdout = "", stderr = "unsupported --gaps" },
+			last_completion = {
+				exit_code = 0,
+				stdout = "[WORKED 230m] [LAST 1430-1435] — BUILD",
+				stderr = "",
+			},
+		})
+		assert.is_true(ok, error_message)
+		assert.equals(2, #env.tasks)
+		assert.equals("pomodoro --show-stale --worked --last --gaps", task_command_text(env.tasks[1]))
+		assert.equals("pomodoro --show-stale --worked --last", task_command_text(env.tasks[2]))
+		local runtime = _G.BobPomodoroCountdown
+		assert.equals("missing", runtime.state.status)
+		assert.equals("14:35", runtime.state.lastStopTime)
+		assert.is_nil(runtime.state.gapMinutes)
 	end)
 
 	it("clears active context when worked output replaces the current session", function()
