@@ -92,8 +92,8 @@ strand inherits no `type:` of its own and never inlines into `AGENTS.md`.
 - Type: `core`
 - Parent: `AGENTS.md`
 - Description: No description set.
-- Lines: 67
-- Approx. tokens: 915
+- Lines: 68
+- Approx. tokens: 942
 
 ### `sase/memory/crontab.md`
 
@@ -118,8 +118,8 @@ strand inherits no `type:` of its own and never inlines into `AGENTS.md`.
 - Parent: `AGENTS.md`
 - Description: Tailnet machines (athena, apollo, mac) - Tailscale SSH access, users, and
   the chezmoi-managed ~/.ssh/config convention.
-- Lines: 38
-- Approx. tokens: 448
+- Lines: 40
+- Approx. tokens: 490
 
 ## Statistics
 
@@ -127,8 +127,8 @@ strand inherits no `type:` of its own and never inlines into `AGENTS.md`.
 - Core notes: 1
 - Reference notes: 3
 - Web descriptor notes: 0
-- Total lines: 181
-- Total approx. tokens: 2401
+- Total lines: 184
+- Total approx. tokens: 2470
 
 ## Commands
 

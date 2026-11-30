@@ -23,7 +23,8 @@ state and aliases, or select projects for a multi-project workflow.
 - `sase project list --json` emits records whose key fields include `project_name`,
   `effective_project_name`, `state`, and `launchable`.
 - `sase project show <project>` shows one project's state, aliases, workspace, active
-  claims, launchability, and warnings. Add `--json` for machine-readable data.
+  claims, launchability, warnings, and init-pending status. Add `--json` for
+  machine-readable data.
 - `sase project current` prints the current project derived from the VCS macro MRU head,
   colored with that project's accent. Add `--json` for machine-readable data.
 
@@ -64,6 +65,9 @@ state and aliases, or select projects for a multi-project workflow.
   or when a user explicitly instructs it.
 - Sugar `-d/--description` and `-v/--visibility` overlay `-O/--option KEY=VALUE`. Repeat
   the same command to resume an interrupted create.
+- After a gated `create --setup` returns `init_pending: true`, report the exact
+  `sase init -p <key>` follow-up to the user and do not mark the onboarding done. The
+  project stays enabled with sidecar repos pending until a terminal runs init.
 
 ## Manage Projects
 
