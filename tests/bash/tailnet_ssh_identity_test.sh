@@ -144,6 +144,9 @@ function test_github_options_multiplex_without_replacing_unmanaged_hosts() {
     assert_contains "controlmaster auto" "${config}"
     assert_contains "controlpath ${HOME}/.ssh/cm-${target}-" "${config}"
     assert_contains "controlpersist 600" "${config}"
+    assert_contains "serveraliveinterval 15" "${config}"
+    assert_contains "serveralivecountmax 2" "${config}"
+    assert_contains "connecttimeout 10" "${config}"
   done
   config="$(effective_config github-bob)"
   assert_contains "hostname github.com" "${config}"
