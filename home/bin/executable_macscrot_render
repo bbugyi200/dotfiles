@@ -1,0 +1,394 @@
+#!/usr/bin/env bash
+#
+# Bake a schema-1 marks spec into a staged screenshot PNG with ImageMagick 7,
+# fully offline:
+#
+#   macscrot_render IN.png SPEC.json OUT.png
+#
+# SPEC coordinates are region-local points; the pixel scale is derived from
+# IN.png's size. Exits 0 only when OUT.png exists and passed verification: it
+# has IN.png's format, pixel size, and density, and every redaction is an exact
+# solid fill wherever no later primitive is painted over it. Any other outcome
+# prints one sentence on stderr, exits nonzero, and leaves no OUT.png, so
+# macscrot never uploads an unredacted capture.
+#
+# Bash 3.2 compatible. Tools are called by absolute path and are overridable
+# for tests: MAGICK_BIN, JQ_BIN, and MACSCROT_FONT (an explicit font file).
+
+set -euo pipefail
+
+MAGICK_BIN="${MAGICK_BIN:-/opt/homebrew/bin/magick}"
+JQ_BIN="${JQ_BIN:-/usr/bin/jq}"
+
+# First existing file wins unless MACSCROT_FONT is set. The Linux fallback
+# keeps the renderer testable off the Mac.
+FONT_CANDIDATES=(
+	/System/Library/Fonts/SFNSRounded.ttf
+	/System/Library/Fonts/SFNS.ttf
+	"/System/Library/Fonts/Supplemental/Arial Bold.ttf"
+	/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf
+)
+
+# Every schema-1 bound in one filter over the slurped file, so a file holding
+# more than one JSON document is rejected. Prints "W H" for a valid spec and
+# false otherwise. Strings are checked codepoint by codepoint rather than with
+# test(): a jq built without Oniguruma has no regex, and ^/$ would let a
+# newline into the one-arg-per-line draw output. The colour must match
+# ^#[0-9A-Fa-f]{6}$ and the text ^([0-9]{1,2}|redacted)$. Redactions must be
+# opaque; a translucent one could never verify.
+SPEC_FILTER='
+def finite: type == "number" and (isnan | not) and (isinfinite | not);
+def within($lo; $hi): finite and . >= $lo and . <= $hi;
+def has_exactly($names): type == "object" and (keys == ($names | sort));
+def count: finite and . >= 0 and . == floor;
+def digit: . >= 48 and . <= 57;
+def hexdigit: digit or (. >= 65 and . <= 70) or (. >= 97 and . <= 102);
+def color: type == "string" and length == 7 and .[0:1] == "#"
+	and (.[1:] | explode | all(.[]; hexdigit));
+def mark_text: type == "string"
+	and (. == "redacted" or (length >= 1 and length <= 2 and (explode | all(.[]; digit))));
+def stroke_width: finite and . > 0 and . <= 16;
+def xy($W; $H; $x; $y): (.[$x] | within(-1; $W + 1)) and (.[$y] | within(-1; $H + 1));
+def wh($W; $H): (.w | within(0; $W + 2)) and (.h | within(0; $H + 2));
+def paint: (.color | color) and (.alpha | within(0; 1));
+def primitive($W; $H):
+	if type != "object" then false
+	elif .op == "rect_fill" then
+		has_exactly(["op", "x", "y", "w", "h", "color", "alpha"])
+		and xy($W; $H; "x"; "y") and wh($W; $H) and (.color | color) and .alpha == 1
+	elif .op == "rrect_stroke" then
+		has_exactly(["op", "x", "y", "w", "h", "r", "width", "color", "alpha"])
+		and xy($W; $H; "x"; "y") and wh($W; $H) and (.r | within(0; 64))
+		and (.width | stroke_width) and paint
+	elif .op == "circle_stroke" then
+		has_exactly(["op", "cx", "cy", "r", "width", "color", "alpha"])
+		and xy($W; $H; "cx"; "cy") and (.r | within(0; 64))
+		and (.width | stroke_width) and paint
+	elif .op == "circle_fill" then
+		has_exactly(["op", "cx", "cy", "r", "color", "alpha"])
+		and xy($W; $H; "cx"; "cy") and (.r | within(0; 64)) and paint
+	elif .op == "text" then
+		has_exactly(["op", "cx", "cy", "text", "size", "weight", "color", "alpha"])
+		and xy($W; $H; "cx"; "cy")
+		and (.text | mark_text)
+		and (.size | within(6; 48)) and (.weight == "bold" or .weight == "regular")
+		and paint
+	else false end;
+if length == 1 and (.[0] |
+	has_exactly(["schema", "region", "counts", "primitives"])
+	and (.schema | finite and . == 1)
+	and (.region | has_exactly(["w", "h"])
+		and (.w | within(16; 10000)) and (.h | within(16; 10000)))
+	and (.counts | has_exactly(["marks", "redactions"])
+		and (.marks | count) and (.redactions | count))
+	and (.primitives | type == "array" and length <= 400)
+	and (.region.w as $W | .region.h as $H | all(.primitives[]; primitive($W; $H))))
+then .[0].region | "\(.w) \(.h)"
+else false end
+'
+
+# The whole primitive-to-ImageMagick mapping, one argument per output line.
+# Points are scaled by $s into pixels. ImageMagick draw coordinates name pixel
+# centres, so continuous positions shift by half a pixel. Modes:
+#   draw  - the real render, in spec paint order
+#   mask  - every non-redaction primitive in opaque white; its footprint is what
+#           verification excuses from the redaction check
+#   fills - "COLOR X0 Y0 X1 Y1" per redaction, snapped outward to whole pixels
+#           and clamped to the image (X1 and Y1 exclusive); empty ones vanish
+DRAW_PROGRAM='
+def fmt: ((. * 1000 | round) / 1000) as $v | if $v == 0 then "0" else ($v | tostring) end;
+def signed: fmt | if startswith("-") then . else "+" + . end;
+def at: . * $s - 0.5 | fmt;
+def hexbyte: explode | map(if . >= 97 then . - 87 elif . >= 65 then . - 55 else . - 48 end)
+	| .[0] * 16 + .[1];
+def paint:
+	if $mode == "mask" then "rgba(255,255,255,1)"
+	else [.color[1:3], .color[3:5], .color[5:7] | hexbyte] as $c
+		| "rgba(\($c[0]),\($c[1]),\($c[2]),\(.alpha | fmt))"
+	end;
+def snapped: {
+	x0: ([(.x * $s | floor), 0] | max),
+	y0: ([(.y * $s | floor), 0] | max),
+	x1: ([((.x + .w) * $s | ceil), $pw] | min),
+	y1: ([((.y + .h) * $s | ceil), $ph] | min)
+};
+def circle: "circle \(.cx | at),\(.cy | at) \(.cx + .r | at),\(.cy | at)";
+def stroke: "-fill", "none", "-stroke", paint, "-strokewidth", (.width * $s | fmt);
+def emit:
+	if .op == "rect_fill" then
+		snapped as $b
+		| if $b.x1 <= $b.x0 or $b.y1 <= $b.y0 or $mode == "mask" then empty
+		elif $mode == "fills" then
+			"\(.color | ascii_upcase) \($b.x0) \($b.y0) \($b.x1) \($b.y1)"
+		else
+			"+antialias", "-fill", paint, "-stroke", "none",
+			"-draw", "rectangle \($b.x0),\($b.y0) \($b.x1 - 1),\($b.y1 - 1)", "-antialias"
+		end
+	elif $mode == "fills" then empty
+	elif .op == "rrect_stroke" then
+		stroke, "-draw",
+		"roundrectangle \(.x | at),\(.y | at) \(.x + .w | at),\(.y + .h | at) \(.r * $s | fmt),\(.r * $s | fmt)"
+	elif .op == "circle_stroke" then stroke, "-draw", circle
+	elif .op == "circle_fill" then "-fill", paint, "-stroke", "none", "-draw", circle
+	elif .op == "text" then
+		"-gravity", "center", "-pointsize", (.size * $s | fmt), "-fill", paint,
+		(if .weight == "bold" then "-stroke", paint, "-strokewidth", (.size * $s * 0.06 | fmt)
+		else "-stroke", "none" end),
+		"-annotate", "\(.cx * $s - $pw / 2 | signed)\(.cy * $s - $ph / 2 | signed)", .text,
+		"-gravity", "NorthWest"
+	else error("unknown op") end;
+.[0].primitives[] | emit
+'
+
+tmp_out=""
+work_dir=""
+reported=0
+
+die() {
+	reported=1
+	printf 'macscrot_render: %s\n' "$1" >&2
+	exit 1
+}
+
+usage() {
+	reported=1
+	echo "usage: macscrot_render IN.png SPEC.json OUT.png" >&2
+	exit 2
+}
+
+on_exit() {
+	local rc=$?
+	if [[ -n "$tmp_out" ]]; then
+		rm -f "$tmp_out"
+	fi
+	if [[ -n "$work_dir" ]]; then
+		rm -rf "$work_dir"
+	fi
+	if ((rc != 0 && reported == 0)); then
+		echo "macscrot_render: unexpected failure; nothing rendered." >&2
+	fi
+}
+
+# First line of a captured stderr file, for the one-sentence failure message.
+stderr_detail() {
+	local line=""
+	if [[ -s "$1" ]]; then
+		IFS= read -r line <"$1" || true
+	fi
+	printf '%s' "${line:-no detail}"
+}
+
+# ImageMagick reads [, ], and % in file names as frame or scene syntax.
+check_path() {
+	case "$2" in
+	*'['* | *']'* | *'%'* | *$'\n'*)
+		die "$1 path contains a character ImageMagick treats as syntax ([, ], %, or newline)."
+		;;
+	esac
+}
+
+# "%m %w %h %x %y" of a PNG, read through the PNG decoder only.
+png_facts() {
+	"$MAGICK_BIN" identify -format '%m %w %h %x %y\n' "png:$1" 2>"${work_dir}/identify.err"
+}
+
+# Draw-program output for one mode.
+draw_lines() {
+	"$JQ_BIN" -r -s --arg mode "$1" --argjson s "$scale" \
+		--argjson pw "$pixel_w" --argjson ph "$pixel_h" "$DRAW_PROGRAM" "$spec"
+}
+
+trap on_exit EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
+if (($# != 3)); then
+	usage
+fi
+in="$1"
+spec="$2"
+out="$3"
+case "$out" in
+*.png) ;;
+*) usage ;;
+esac
+render_tmp="${out%.png}.tmp.png"
+for target in "$out" "$render_tmp"; do
+	if [[ -e "$target" ]] && [[ "$target" -ef "$in" || "$target" -ef "$spec" ]]; then
+		die "output ${target} would overwrite an input; nothing rendered."
+	fi
+done
+# From here on every failure leaves no OUT.png, even a stale one.
+rm -f "$out"
+tmp_out="$render_tmp"
+
+check_path "input" "$in"
+check_path "output" "$out"
+if [[ ! -x "$MAGICK_BIN" ]]; then
+	die "ImageMagick not found at ${MAGICK_BIN}; nothing rendered."
+fi
+if [[ ! -x "$JQ_BIN" ]]; then
+	die "jq not found at ${JQ_BIN}; nothing rendered."
+fi
+if [[ ! -f "$in" || ! -s "$in" ]]; then
+	die "input ${in} is not a non-empty regular file; nothing rendered."
+fi
+if [[ ! -f "$spec" || ! -r "$spec" ]]; then
+	die "spec ${spec} is not a readable regular file; nothing rendered."
+fi
+if [[ ! -d "$(dirname "$out")" ]]; then
+	die "output directory for ${out} does not exist; nothing rendered."
+fi
+if ! work_dir="$(mktemp -d "${TMPDIR:-/tmp}/macscrot_render.XXXXXX")"; then
+	work_dir=""
+	die "could not create a scratch directory; nothing rendered."
+fi
+
+# 1. Validate the spec against every schema-1 bound.
+if ! region="$("$JQ_BIN" -e -r -s "$SPEC_FILTER" "$spec" 2>/dev/null)"; then
+	die "spec ${spec} is not a valid schema-1 marks spec; nothing rendered."
+fi
+region_w="${region% *}"
+region_h="${region#* }"
+
+# 2. Derive the pixel scale from the PNG's real size.
+if ! facts="$(png_facts "$in")"; then
+	die "input ${in} is not a readable PNG ($(stderr_detail "${work_dir}/identify.err")); nothing rendered."
+fi
+read -r in_format pixel_w pixel_h _ in_density_y <<<"$facts"
+if [[ "$facts" == *$'\n'* || "$in_format" != "PNG" || -z "${in_density_y:-}" ]]; then
+	die "input ${in} is not a single-frame PNG; nothing rendered."
+fi
+if ! scale="$(awk -v pw="$pixel_w" -v ph="$pixel_h" -v w="$region_w" -v h="$region_h" 'BEGIN {
+	sx = pw / w
+	sy = ph / h
+	skew = (sx - sy) / sx
+	if (skew < 0) skew = -skew
+	if (skew > 0.01 || sx < 0.5 || sx > 4) exit 1
+	printf "%.12g", sx
+}')"; then
+	die "input ${pixel_w}x${pixel_h} px does not match the ${region_w}x${region_h} pt spec region at one scale in [0.5, 4]; nothing rendered."
+fi
+
+# 3. Build the draw arguments, one per jq output line. Bash 3.2 has no
+# mapfile, and spec text never passes through a shell string or eval.
+if ! draw_text="$(draw_lines draw)" || ! mask_text="$(draw_lines mask)" ||
+	! fills_text="$(draw_lines fills)"; then
+	die "could not map the spec to drawing commands; nothing rendered."
+fi
+draw_args=()
+if [[ -n "$draw_text" ]]; then
+	while IFS= read -r line; do
+		draw_args+=("$line")
+	done <<<"$draw_text"
+fi
+mask_args=()
+if [[ -n "$mask_text" ]]; then
+	while IFS= read -r line; do
+		mask_args+=("$line")
+	done <<<"$mask_text"
+fi
+
+# 4. Choose the font, only when there is text to draw.
+font_args=()
+if "$JQ_BIN" -e -s 'any(.[0].primitives[]; .op == "text")' "$spec" >/dev/null 2>&1; then
+	font=""
+	if [[ -n "${MACSCROT_FONT:-}" ]]; then
+		font="$MACSCROT_FONT"
+	else
+		for candidate in "${FONT_CANDIDATES[@]}"; do
+			if [[ -f "$candidate" ]]; then
+				font="$candidate"
+				break
+			fi
+		done
+	fi
+	if [[ -z "$font" || "$font" == *$'\n'* || ! -f "$font" || ! -r "$font" ]]; then
+		die "no usable font file (set MACSCROT_FONT or install a default font); nothing rendered."
+	fi
+	font_args=(-font "$font")
+fi
+
+# 5. Render to a temp name beside OUT. No -strip and no colourspace change, so
+# the input's ICC profile and density carry over; dropping the PNG date chunks
+# keeps renders free of wall-clock metadata.
+if ! "$MAGICK_BIN" "png:$in" -gravity NorthWest \
+	${font_args[@]+"${font_args[@]}"} ${draw_args[@]+"${draw_args[@]}"} \
+	-define png:preserve-iCCP=true -define png:exclude-chunk=date,time \
+	"png:$tmp_out" >/dev/null 2>"${work_dir}/render.err"; then
+	die "ImageMagick render failed ($(stderr_detail "${work_dir}/render.err")); nothing rendered."
+fi
+
+# 6. Verify the written file, then publish it.
+if ! out_facts="$(png_facts "$tmp_out")"; then
+	die "the rendered PNG is unreadable ($(stderr_detail "${work_dir}/identify.err")); nothing rendered."
+fi
+if [[ "$out_facts" != "$facts" ]]; then
+	die "the rendered PNG (${out_facts}) does not keep the input's format, size, and density (${facts}); nothing rendered."
+fi
+
+# Each redaction pixel that no later primitive paints over (its label, or a
+# mark drawn across it) must be exactly that redaction's fill. The footprint
+# is grown by one pixel so antialiased fringes never count against a
+# redaction. Work stays inside the redactions' bounding box plus that pixel.
+if [[ -n "$fills_text" ]]; then
+	colors=""
+	box_x0="$pixel_w"
+	box_y0="$pixel_h"
+	box_x1=0
+	box_y1=0
+	while read -r color x0 y0 x1 y1; do
+		case " ${colors} " in
+		*" ${color} "*) ;;
+		*) colors="${colors:+${colors} }${color}" ;;
+		esac
+		if ((x0 < box_x0)); then box_x0="$x0"; fi
+		if ((y0 < box_y0)); then box_y0="$y0"; fi
+		if ((x1 > box_x1)); then box_x1="$x1"; fi
+		if ((y1 > box_y1)); then box_y1="$y1"; fi
+	done <<<"$fills_text"
+	if ((box_x0 > 0)); then box_x0=$((box_x0 - 1)); fi
+	if ((box_y0 > 0)); then box_y0=$((box_y0 - 1)); fi
+	if ((box_x1 < pixel_w)); then box_x1=$((box_x1 + 1)); fi
+	if ((box_y1 < pixel_h)); then box_y1=$((box_y1 + 1)); fi
+	box="$((box_x1 - box_x0))x$((box_y1 - box_y0))+${box_x0}+${box_y0}"
+
+	for color in $colors; do
+		# White where the topmost redaction has this colour.
+		region_args=(+antialias -stroke none)
+		while read -r fill_color x0 y0 x1 y1; do
+			if [[ "$fill_color" == "$color" ]]; then
+				region_args+=(-fill white)
+			else
+				region_args+=(-fill black)
+			fi
+			region_args+=(-draw "rectangle ${x0},${y0} $((x1 - 1)),$((y1 - 1))")
+		done <<<"$fills_text"
+		# Product of three binary images, built before any -compose setting
+		# exists because ImageMagick settings outlive parentheses and -draw
+		# honours -compose: off-fill pixels, this colour's region, and the
+		# inverted footprint of everything painted after the redactions.
+		if ! leaked="$("$MAGICK_BIN" "png:$tmp_out" -crop "$box" +repage \
+			-fill white +opaque "$color" -fill black -opaque "$color" \
+			-alpha off -colorspace Gray \
+			\( -size "${pixel_w}x${pixel_h}" xc:black "${region_args[@]}" \
+			-crop "$box" +repage -alpha off -colorspace Gray \) \
+			\( -size "${pixel_w}x${pixel_h}" xc:black -antialias -gravity NorthWest \
+			${font_args[@]+"${font_args[@]}"} ${mask_args[@]+"${mask_args[@]}"} \
+			-crop "$box" +repage -alpha off -colorspace Gray -threshold 0 \
+			-morphology Dilate Square:1 -negate \) \
+			-background white -compose Multiply -flatten -alpha off -format '%[fx:maxima]' info: \
+			2>"${work_dir}/verify.err")"; then
+			die "the redaction check could not run ($(stderr_detail "${work_dir}/verify.err")); nothing rendered."
+		fi
+		if [[ "$leaked" != "0" ]]; then
+			die "a ${color} redaction is not a solid fill in the rendered PNG; nothing rendered."
+		fi
+	done
+fi
+
+if ! mv -f "$tmp_out" "$out"; then
+	die "could not move the verified render to ${out}."
+fi
+tmp_out=""
