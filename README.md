@@ -77,6 +77,11 @@ red. Enter starts the recording; ⌘Enter also saves that rectangle as the defau
 toggles the microphone (off by default). Esc or ⌃⌥⇧V cancels the selector. Press ⌃⌥⇧V
 again while recording to stop and upload.
 
+To discard a live clip, double-press **⌃⌥⇧X** within 3 seconds. The first press arms a
+red pill; a second press deletes the clip without uploading. A single press times out
+and keeps recording. The menu-bar **Discard Recording… ⌃⌥⇧X** row arms the same choice;
+while armed, **Discard Now** confirms and **Keep Recording** cancels.
+
 Selector keys:
 
 | Key     | Action                                            |
@@ -92,15 +97,28 @@ Selector keys:
 | K       | Cycle key overlay: all → chords → off (this clip) |
 | Esc     | Cancel                                            |
 | ⌃⌥⇧V    | Cancel (same chord)                               |
+| ⌃⌥⇧X    | Cancel selector                                   |
 
 While the screenshot picker is open, ⌃⌥⇧V starts a recording of that exact region. While
 the recording picker is open, ⌃⌥⇧S captures a still of that exact region.
 
 The recording chrome (corner brackets, hairline, and timer pill) sits outside the
-recorded pixels. Cursor and click flashes are on; system audio is not captured. A
-10-minute cap stops the clip automatically, with an orange warning from 9:00. The menu
-bar shows the timer, a spinner while the clip encodes and uploads, then a green check
-for 3 seconds.
+recorded pixels. While recording, **⌃⌥⇧V** stops and uploads; double-press **⌃⌥⇧X** to
+discard without uploading. The menu rows offer **Stop & Upload** and **Discard
+Recording…**. Cursor and click flashes are on; system audio is not captured. A 10-minute
+cap stops the clip automatically, with an orange warning from 9:00. The menu bar shows
+the timer, a spinner while the clip encodes and uploads, then a green check for 3
+seconds.
+
+While recording:
+
+| Key or menu row             | Action                       |
+| --------------------------- | ---------------------------- |
+| ⌃⌥⇧V                        | Stop and upload              |
+| ⌃⌥⇧X twice within 3 seconds | Discard without uploading    |
+| Discard Recording… ⌃⌥⇧X     | Arm the discard confirmation |
+| Discard Now                 | Confirm deletion             |
+| Keep Recording              | Cancel the armed discard     |
 
 Every live, non-probe recording also shows a fading line of the keys you type, inside
 the recorded region at the bottom-right. This is an explicit exception to the
@@ -108,7 +126,7 @@ chrome-outside rule: the keycast is content, not chrome. It shows all keys by de
 with printable runs coalesced, repeats collapsed, and entries expiring after about 2 s.
 Chords mode shows ⌃/⌥/⌘ combinations and non-printing keys, never typed text. The **Show
 Keys** menu row cycles all → chords → off for the current clip. The recorder chords
-(⌃⌥⇧V, ⌃⌥⇧S) are never shown. Secure input and password apps (1Password, Keychain
+(⌃⌥⇧V, ⌃⌥⇧X, ⌃⌥⇧S) are never shown. Secure input and password apps (1Password, Keychain
 Access, Passwords, Bitwarden) blank the overlay and show a dim `🔒 secure` chip instead.
 
 Privacy warning: shown keys are baked into the video pixels and copied to apollo and
@@ -126,16 +144,18 @@ clips with `svid_fetch` or the `#svid` macro.
 
 `macrec` is the detached recorder. Useful commands:
 
-| Command          | What it does                              |
-| ---------------- | ----------------------------------------- |
-| `macrec status`  | Live session plus recent clips            |
-| `macrec retry`   | Re-upload the newest failed session       |
-| `macrec recover` | Take over an orphaned session and ship it |
-| `macrec doctor`  | Run the on-device capture probes          |
+| Command          | What it does                               |
+| ---------------- | ------------------------------------------ |
+| `macrec status`  | Live session plus recent clips             |
+| `macrec discard` | Delete the active recording without upload |
+| `macrec retry`   | Re-upload the newest failed session        |
+| `macrec recover` | Take over an orphaned session and ship it  |
+| `macrec doctor`  | Run the on-device capture probes           |
 
 A recording survives a Hammerspoon restart: `screen_recorder.lua` re-adopts a live
 session from `macrec status`, or recovers an orphan, and never overwrites newer
-clipboard content.
+clipboard content. If an orphan has a pending discard marker, `macrec recover` finishes
+the deletion instead of shipping the clip.
 
 A failed upload leaves `⚠ rec` in the menu bar with Retry, Reveal, Show Log, and
 Dismiss. Dismiss records `macrec ack ID dismissed`, so that failure stays resolved

@@ -1035,6 +1035,16 @@ cmd_recover() {
 		printf 'macrec: could not take ownership of %s\n' "$id" >&2
 		exit 1
 	fi
+	if [ -f "${sdir}/discard" ]; then
+		local ended
+		ended="$(now_s)"
+		rm -f "${sdir}/raw.mov" "${sdir}/keys.jsonl" "${sdir}/keys.vtt"
+		patch_session "$sdir" "$("$JQ_BIN" -n -c --argjson ended "$ended" \
+			'{status:"discarded",stop_reason:"discard",ended_at:$ended}')"
+		release_owner_lock "$sdir"
+		printf '{"id":"%s","discarded":true}\n' "$id"
+		return 0
+	fi
 	patch_session "$sdir" '{"recovered":true,"stop_reason":"recovered"}'
 	local ship
 	ship="$(macrec_ship_bin)"

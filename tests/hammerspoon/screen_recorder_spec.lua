@@ -357,6 +357,38 @@ local function make_hs(env)
 		end,
 	}
 
+	hs.hotkey = {
+		new = function(mods, key, pressed_fn)
+			local hotkey = {
+				mods = mods,
+				key = key,
+				pressed_fn = pressed_fn,
+				enable_calls = 0,
+				disable_calls = 0,
+				delete_calls = 0,
+				enabled = false,
+			}
+			function hotkey:enable()
+				self.enabled = true
+				self.enable_calls = self.enable_calls + 1
+				return self
+			end
+			function hotkey:disable()
+				self.enabled = false
+				self.disable_calls = self.disable_calls + 1
+				return self
+			end
+			function hotkey:delete()
+				self.enabled = false
+				self.deleted = true
+				self.delete_calls = self.delete_calls + 1
+				return self
+			end
+			table.insert(env.hotkeys, hotkey)
+			return hotkey
+		end,
+	}
+
 	hs.pathwatcher = {
 		new = function(path, callback)
 			local watcher = {
@@ -420,8 +452,9 @@ local function make_hs(env)
 				self.broughtToFront = true
 				return self
 			end
-			function canvas:hide(_duration)
+			function canvas:hide(duration)
 				self.hidden = true
+				self.hidden_duration = duration
 			end
 			function canvas:delete()
 				self.deleted = true
@@ -509,18 +542,6 @@ local function make_hs(env)
 		end,
 	}
 
-	hs.dialog = {
-		blockAlert = function(message, informative, button1, button2)
-			table.insert(env.alerts, {
-				message = message,
-				informative = informative,
-				button1 = button1,
-				button2 = button2,
-			})
-			return env.alert_result or button2
-		end,
-	}
-
 	hs.image = {
 		imageFromPath = function(path)
 			table.insert(env.images, path)
@@ -557,6 +578,7 @@ local function make_hs(env)
 		map = {
 			escape = 53,
 			["return"] = 36,
+			x = 7,
 			v = 9,
 			m = 46,
 		},
@@ -607,7 +629,6 @@ local function setup(options)
 		json_decode_error = options.json_decode_error,
 		pasteboard_count = options.pasteboard_count or 10,
 		reduce_motion = options.reduce_motion,
-		alert_result = options.alert_result,
 		mtimes = {},
 		mkdir_calls = {},
 		fs_attribute_calls = {},
@@ -617,12 +638,12 @@ local function setup(options)
 		delayed_timers = {},
 		path_watchers = {},
 		canvases = {},
+		hotkeys = {},
 		json_decode_calls = {},
 		printf_calls = {},
 		menus = {},
 		menu_titles = {},
 		pasteboard_writes = {},
-		alerts = {},
 		images = {},
 		execute_calls = {},
 		screen_watchers = {},
@@ -903,6 +924,39 @@ local function menu_items(env)
 		return {}
 	end
 	return menu.menu_builder()
+end
+
+local function canvas_text(canvas)
+	local calls = canvas and canvas.replaceCalls or {}
+	local elements = calls[#calls] or {}
+	local texts = {}
+	for _, element in ipairs(elements) do
+		if type(element) == "table" and type(element.text) == "string" then
+			table.insert(texts, element.text)
+		end
+	end
+	return table.concat(texts, " | ")
+end
+
+local function pill_entry()
+	for _, entry in ipairs((_G.BobScreenRecorder and _G.BobScreenRecorder.chromeCanvases) or {}) do
+		if entry.kind == "pill" then
+			return entry
+		end
+	end
+	return nil
+end
+
+local function do_after_timer(env, delay)
+	for index = #env.do_after, 1, -1 do
+		local timer = env.do_after[index]
+		if timer.delay == delay and timer.started then
+			timer.started = false
+			timer.callback()
+			return timer
+		end
+	end
+	assert.is_true(false, "missing doAfter timer for " .. tostring(delay))
 end
 
 local function make_key_event(chars, mods, key_code, is_repeat)
@@ -1292,16 +1346,42 @@ describe("screen recorder runtime", function()
 		)
 	end)
 
-	it("discards when the chord is pressed during starting", function()
+	it("cancels the pending start when the discard chord is pressed", function()
 		boot()
 		recorder.onChord()
 		confirm_region()
-		env.now = env.now + 0.2
-		recorder.onChord()
+		assert.equals(1, #env.hotkeys)
+		env.hotkeys[1].pressed_fn()
 		assert.equals("starting", _G.BobScreenRecorder.model.state)
 		complete_start(env)
 		assert.equals("stopping", _G.BobScreenRecorder.model.state)
 		assert.equals(1, #tasks_with_arg(env, "discard"))
+		assert.equals(1, #env.canvases)
+		assert.is_truthy(canvas_text(env.canvases[1]):find("Recording discarded", 1, true))
+	end)
+
+	it("registers the discard hotkey only for a live or starting recording", function()
+		boot()
+		assert.equals(0, #env.hotkeys)
+		recorder.onChord()
+		assert.equals(0, #env.hotkeys)
+		confirm_region()
+		assert.equals(1, #env.hotkeys)
+		local hotkey = env.hotkeys[1]
+		assert.same({ "ctrl", "alt", "shift" }, hotkey.mods)
+		assert.equals("x", hotkey.key)
+		assert.is_true(hotkey.enabled)
+		assert.equals(1, hotkey.enable_calls)
+		complete_start(env)
+		assert.equals(1, hotkey.enable_calls)
+		hotkey.pressed_fn()
+		env.now = env.now + 0.2
+		hotkey.pressed_fn()
+		assert.is_false(hotkey.enabled)
+		assert.equals(1, hotkey.disable_calls)
+		start_recorder(env, recorder)
+		assert.is_true(hotkey.deleted)
+		assert.equals(1, hotkey.delete_calls)
 	end)
 
 	it("notifies and returns to idle when start fails", function()
@@ -1315,8 +1395,8 @@ describe("screen recorder runtime", function()
 		assert.is_true(notification_tasks(env)[1].args[5]:find("Screen Recording is off", 1, true) ~= nil)
 	end)
 
-	it("discards after a confirmed dialog and keeps recording when cancelled", function()
-		env, recorder = setup({ now = 1000, alert_result = "Keep Recording" })
+	it("arms, keeps, and confirms a menu discard without a blocking dialog", function()
+		env, recorder = setup({ now = 1000 })
 		start_recorder(env, recorder)
 		complete_status(env)
 		recorder.onChord()
@@ -1325,20 +1405,186 @@ describe("screen recorder runtime", function()
 		local items = menu_items(env)
 		local discard
 		for _, item in ipairs(items) do
-			if item.title:find("Discard", 1, true) then
+			if item.title:find("Discard Recording", 1, true) then
 				discard = item
 			end
 		end
 		assert.is_not_nil(discard)
+		assert.equals("Discard Recording…  ⌃⌥⇧X", discard.title)
 		discard.fn()
 		assert.equals("recording", _G.BobScreenRecorder.model.state)
 		assert.equals(0, #tasks_with_arg(env, "discard"))
+		assert.is_truthy(canvas_text(pill_entry().canvas):find("Discard 0:00?", 1, true))
+		local armed_items = menu_items(env)
+		assert.equals("✕ Discard recording? · 0:00", armed_items[1].title)
+		local keep
+		for _, item in ipairs(armed_items) do
+			if item.title == "Keep Recording" then
+				keep = item
+			end
+		end
+		assert.is_not_nil(keep)
+		keep.fn()
+		assert.is_nil(_G.BobScreenRecorder.model.discardArmedAt)
+		assert.is_truthy(canvas_text(pill_entry().canvas):find("X discard", 1, true))
 
-		env.alert_result = "Discard"
+		for _, item in ipairs(menu_items(env)) do
+			if item.title:find("Discard Recording", 1, true) then
+				discard = item
+			end
+		end
 		discard.fn()
+		local discard_now
+		for _, item in ipairs(menu_items(env)) do
+			if item.title:find("Discard Now", 1, true) then
+				discard_now = item
+			end
+		end
+		assert.is_not_nil(discard_now)
+		env.now = env.now + 4
+		discard_now.fn()
 		assert.equals("stopping", _G.BobScreenRecorder.model.state)
 		assert.equals(1, #tasks_with_arg(env, "discard"))
-		assert.equals("Discard this recording?", env.alerts[#env.alerts].message)
+		assert.is_nil(hs.dialog)
+	end)
+
+	it("shows the armed pill and discard toast, then fades the chrome away", function()
+		boot()
+		recorder.onChord()
+		confirm_region()
+		complete_start(env)
+		local hotkey = env.hotkeys[1]
+		hotkey.pressed_fn()
+		assert.is_truthy(canvas_text(pill_entry().canvas):find("Discard 0:00?", 1, true))
+		assert.is_truthy(canvas_text(pill_entry().canvas):find("⌃⌥⇧X again", 1, true))
+		local arm_timer = _G.BobScreenRecorder.discardArmTimer
+		assert.equals(3, arm_timer.delay)
+		env.now = env.now + 0.4
+		hotkey.pressed_fn()
+		assert.equals("stopping", _G.BobScreenRecorder.model.state)
+		assert.equals(1, #tasks_with_arg(env, "discard"))
+		assert.is_true(env.menus[1].removed)
+		assert.is_truthy(canvas_text(pill_entry().canvas):find("✕ Recording discarded", 1, true))
+		for _, canvas in ipairs(env.canvases) do
+			assert.is_false(canvas.hidden)
+		end
+
+		do_after_timer(env, 0.9)
+		for _, canvas in ipairs(env.canvases) do
+			assert.is_true(canvas.hidden)
+			assert.equals(0.35, canvas.hidden_duration)
+		end
+		do_after_timer(env, 0.35)
+		for _, canvas in ipairs(env.canvases) do
+			assert.is_true(canvas.deleted)
+		end
+	end)
+
+	it("lets a single discard press lapse and keeps the clip recording", function()
+		boot()
+		recorder.onChord()
+		confirm_region()
+		complete_start(env)
+		env.hotkeys[1].pressed_fn()
+		local arm_timer = _G.BobScreenRecorder.discardArmTimer
+		env.now = env.now + 3.1
+		arm_timer.callback()
+		assert.equals("recording", _G.BobScreenRecorder.model.state)
+		assert.is_nil(_G.BobScreenRecorder.model.discardArmedAt)
+		assert.equals(0, #tasks_with_arg(env, "discard"))
+		assert.is_truthy(canvas_text(pill_entry().canvas):find("X discard", 1, true))
+	end)
+
+	it("uses a temporary floating pill for a full-screen recording", function()
+		boot()
+		recorder.onChord()
+		env.picks[1].onConfirm({ x = 0, y = 0, w = 1440, h = 900 })
+		complete_start(env)
+		assert.is_nil(pill_entry())
+		env.hotkeys[1].pressed_fn()
+		local pill = assert(pill_entry())
+		assert.is_true(pill.floating)
+		assert.equals(604, pill.frame.x)
+		assert.equals(12, pill.frame.y)
+		local canvas = pill.canvas
+		_G.BobScreenRecorder.discardArmTimer.callback()
+		assert.is_true(canvas.deleted)
+		assert.is_false(_G.BobScreenRecorder.floatingPill)
+		assert.equals(0, #tasks_with_arg(env, "discard"))
+	end)
+
+	it("cancels the selector when the discard chord is pressed", function()
+		boot()
+		recorder.onChord()
+		local pick = env.picks[1]
+		local cancelled = false
+		local consumed = pick.opts.onKey(make_key_event("x", { ctrl = true, alt = true, shift = true }, 7), {
+			state = pick.opts.state,
+			cancel = function()
+				cancelled = true
+				pick.cancel()
+			end,
+			redraw = function() end,
+		})
+		assert.is_true(consumed)
+		assert.is_true(cancelled)
+		assert.equals("idle", _G.BobScreenRecorder.model.state)
+	end)
+
+	it("keeps the discard toast through a status refresh", function()
+		boot()
+		recorder.onChord()
+		confirm_region()
+		complete_start(env)
+		env.hotkeys[1].pressed_fn()
+		env.now = env.now + 0.2
+		env.hotkeys[1].pressed_fn()
+		local status_watcher = _G.BobScreenRecorder.statusWatcher
+		status_watcher.callback({ env.tmp .. "/tmp/screencasts/.macrec/sessions/sess1/session.json" })
+		env.delayed_timers[#env.delayed_timers].fn()
+		complete_status(env, {
+			sessions = { session_fields({ status = "discarded", stop_reason = "discard" }) },
+		})
+		assert.equals("idle", _G.BobScreenRecorder.model.state)
+		for _, canvas in ipairs(env.canvases) do
+			assert.is_false(canvas.hidden)
+		end
+		assert.is_truthy(canvas_text(pill_entry().canvas):find("Recording discarded", 1, true))
+	end)
+
+	it("notifies and restores live chrome if macrec cannot discard", function()
+		boot()
+		recorder.onChord()
+		confirm_region()
+		complete_start(env)
+		env.hotkeys[1].pressed_fn()
+		env.now = env.now + 0.2
+		env.hotkeys[1].pressed_fn()
+		tasks_with_arg(env, "discard")[1]:complete(2, "", "disk error\n")
+		assert.equals(1, #notification_tasks(env))
+		assert.equals("Couldn't discard recording", notification_tasks(env)[1].args[3])
+		assert.equals("disk error", notification_tasks(env)[1].args[5])
+		complete_status(env, { active = active_fields({ started_at = 1000 }) })
+		assert.equals("recording", _G.BobScreenRecorder.model.state)
+		assert.is_false(_G.BobScreenRecorder.model.discardPending)
+		assert.is_false(env.menus[1].removed)
+		assert.is_not_nil(pill_entry())
+		assert.is_false(pill_entry().canvas.hidden)
+	end)
+
+	it("uses the fractional Hammerspoon clock when no clock override is passed", function()
+		env, recorder = setup({ now = 1000.375 })
+		recorder.start({
+			home = env.tmp,
+			doctor_path = env.tmp .. "/bin/macrec_doctor",
+			macrec_path = env.tmp .. "/bin/macrec",
+		})
+		complete_status(env)
+		recorder.onChord()
+		confirm_region()
+		local start = tasks_with_arg(env, "start")[1]
+		start:complete(0, json_encode({ id = "sess1", name = "fractional" }), "")
+		assert.equals(1000.375, _G.BobScreenRecorder.model.session.started_at)
 	end)
 
 	it("stops for the cap, sleep, and a display change", function()
@@ -1807,9 +2053,13 @@ describe("screen recorder runtime", function()
 		end)
 
 		stop_with(function()
-			env.alert_result = "Discard"
 			for _, item in ipairs(menu_items(env)) do
-				if item.title:find("Discard", 1, true) then
+				if item.title:find("Discard Recording", 1, true) then
+					item.fn()
+				end
+			end
+			for _, item in ipairs(menu_items(env)) do
+				if item.title:find("Discard Now", 1, true) then
 					item.fn()
 				end
 			end

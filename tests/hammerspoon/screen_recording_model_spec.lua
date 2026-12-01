@@ -56,6 +56,11 @@ describe("screen recording model constants", function()
 	it("uses the selected chord and shared visual timings", function()
 		assert.same({ mods = { "ctrl", "alt", "shift" }, key = "v" }, model.CHORD)
 		assert.equals("⌃⌥⇧V", model.CHORD_LABEL)
+		assert.same({ mods = { "ctrl", "alt", "shift" }, key = "x" }, model.DISCARD_CHORD)
+		assert.equals("⌃⌥⇧X", model.DISCARD_CHORD_LABEL)
+		assert.equals("⌃⌥⇧", model.MODS_LABEL)
+		assert.equals(3, model.DISCARD_CONFIRM_SECONDS)
+		assert.equals(0.1, model.DISCARD_MIN_GAP)
 		assert.equals("#E3413B", model.ACCENT)
 		assert.equals("#FF9F0A", model.WARN)
 		assert.equals("#30d158", model.OK)
@@ -142,9 +147,89 @@ describe("screen recording reducer", function()
 		local stopping, effects = model.reduce(pending, { type = "start_ok", id = "late" }, 2)
 		assert.equals("stopping", stopping.state)
 		assert.is_truthy(effect_of(effects, "discard"))
+		assert.is_truthy(effect_of(effects, "discard_fade"))
 		assert.is_nil(effect_of(effects, "show_chrome"))
 		assert.is_nil(effect_of(effects, "show_keys"))
 		assert.is_truthy(effect_of(effects, "hide_keys"))
+	end)
+
+	it("arms on the first discard chord and confirms after the minimum gap", function()
+		local recording = state("recording", { session = { id = "discard-me", started_at = 0 } })
+		local armed, arm_effects = model.reduce(recording, { type = "discard_chord" }, 10)
+		assert.equals("recording", armed.state)
+		assert.equals(10, armed.discardArmedAt)
+		assert.equals(13, armed.discardArmedUntil)
+		assert.equals(3, model.discardArmRemaining(armed, 10))
+		assert.same(
+			{ session_id = "discard-me", armed_at = 10, seconds = 3, type = "arm_discard" },
+			assert(effect_of(arm_effects, "arm_discard"))
+		)
+		assert.is_nil(effect_of(arm_effects, "discard"))
+
+		local stopping, confirm_effects = model.reduce(armed, { type = "discard_chord", change_count = 7 }, 10.4)
+		assert.equals("stopping", stopping.state)
+		assert.equals("discard", stopping.stopReason)
+		assert.equals("discard-me", assert(effect_of(confirm_effects, "discard")).session_id)
+		assert.equals(7, stopping.clipboardBaselines["discard-me"])
+	end)
+
+	it("ignores the debounce gap and autorepeat without confirming", function()
+		local armed = model.reduce(state("recording", { session = { id = "one" } }), { type = "discard_chord" }, 2)
+		local early, early_effects = model.reduce(armed, { type = "discard_chord" }, 2.05)
+		assert.equals("recording", early.state)
+		assert.equals(0, #early_effects)
+		local repeated, repeat_effects = model.reduce(armed, { type = "discard_chord", ["repeat"] = true }, 2.5)
+		assert.equals("recording", repeated.state)
+		assert.equals(0, #repeat_effects)
+	end)
+
+	it("re-arms after the three-second window and ignores stale disarm timers", function()
+		local recording = state("recording", { session = { id = "one" } })
+		local armed = model.reduce(recording, { type = "discard_chord" }, 10)
+		local rearmed, effects = model.reduce(armed, { type = "discard_chord" }, 13.2)
+		assert.equals(13.2, rearmed.discardArmedAt)
+		assert.is_truthy(effect_of(effects, "arm_discard"))
+		local stale, stale_effects = model.reduce(rearmed, { type = "discard_disarm", armed_at = 10 }, 13.4)
+		assert.equals(13.2, stale.discardArmedAt)
+		assert.equals(0, #stale_effects)
+		local disarmed, disarm_effects = model.reduce(stale, { type = "discard_disarm", armed_at = 13.2 }, 13.5)
+		assert.is_nil(disarmed.discardArmedAt)
+		assert.is_truthy(effect_of(disarm_effects, "disarm_discard"))
+
+		local expired, tick_effects = model.reduce(armed, { type = "tick" }, 13.1)
+		assert.is_nil(expired.discardArmedAt)
+		assert.is_truthy(effect_of(tick_effects, "disarm_discard"))
+	end)
+
+	it("lets stop and upload win while discard is armed", function()
+		local armed = model.reduce(state("recording", { session = { id = "one" } }), { type = "discard_chord" }, 5)
+		local stopping, effects = model.reduce(armed, { type = "chord" }, 5.4)
+		assert.equals("stopping", stopping.state)
+		assert.equals("chord", stopping.stopReason)
+		assert.is_nil(stopping.discardArmedAt)
+		assert.is_truthy(effect_of(effects, "stop_recorder"))
+		assert.is_nil(effect_of(effects, "discard"))
+	end)
+
+	it("uses the discard chord to close selection and cancel a pending start", function()
+		local idle, selector_effects = model.reduce(state("selecting"), { type = "discard_chord" }, 1)
+		assert.equals("idle", idle.state)
+		assert.is_truthy(effect_of(selector_effects, "close_selector"))
+		local pending, start_effects = model.reduce(state("starting"), { type = "discard_chord" }, 2)
+		assert.is_true(pending.discardPending)
+		assert.is_true(pending.cancelPending)
+		assert.is_truthy(effect_of(start_effects, "update_menu"))
+		local stopping, finish_effects = model.reduce(pending, { type = "start_ok", id = "late" }, 2.5)
+		assert.equals("stopping", stopping.state)
+		assert.is_truthy(effect_of(finish_effects, "discard_fade"))
+	end)
+
+	it("ignores discard presses in states without a live recording", function()
+		for _, name in ipairs({ "idle", "stopping", "shipping", "done", "failed" }) do
+			local unchanged, effects = model.reduce(state(name), { type = "discard_chord" }, 1)
+			assert.equals(name, unchanged.state)
+			assert.equals(0, #effects)
+		end
 	end)
 
 	it("stops on chord and ignores another chord while stopping", function()
@@ -182,12 +267,22 @@ describe("screen recording reducer", function()
 		end)
 	end
 
-	it("discards only after confirmation and never moves a discard into shipping", function()
+	it("confirms a discard with the discard exit effect and never moves it into shipping", function()
 		local recording = state("recording", { session = { id = "discard-me" } })
 		local stopping, effects = model.reduce(recording, { type = "discard_confirmed", change_count = 9 }, 2)
 		assert.equals("stopping", stopping.state)
 		assert.equals("discard", stopping.stopReason)
 		assert.equals("discard-me", assert(effect_of(effects, "discard")).session_id)
+		assert.is_truthy(effect_of(effects, "discard_fade"))
+		assert.is_nil(effect_of(effects, "flash_shutter"))
+		assert.is_nil(effect_of(effects, "stop_recorder"))
+		assert.same({ "hide_keys", "hide_chrome", "discard_fade", "discard", "update_menu" }, {
+			effects[1].type,
+			effects[2].type,
+			effects[3].type,
+			effects[4].type,
+			effects[5].type,
+		})
 		local idle = model.reduce(stopping, { type = "recorder_gone", id = "discard-me" }, 3)
 		assert.equals("idle", idle.state)
 	end)
@@ -713,6 +808,7 @@ describe("screen recording chrome geometry", function()
 	end)
 
 	it("chooses the pill placement in the specified priority order", function()
+		assert.equals(232, model.PILL_WIDTH)
 		local screen = rect(0, 0, 1440, 900)
 		assert.equals("bottom_right", model.chromeLayout(rect(200, 200, 500, 300), screen).pillPlacement)
 		assert.equals("top_right", model.chromeLayout(rect(200, 700, 500, 180), screen).pillPlacement)
@@ -729,6 +825,21 @@ describe("screen recording chrome geometry", function()
 end)
 
 describe("screen recording presentation helpers", function()
+	it("formats the normal, armed, and discarded pill copy", function()
+		assert.same({ left = "0:42", right = "⌃⌥⇧ V stop · X discard" }, model.pillText("normal", 42))
+		assert.same({ left = "✕ Discard 0:42?", right = "⌃⌥⇧X again" }, model.pillText("armed", 42))
+		assert.same({ center = "✕ Recording discarded" }, model.pillText("discarded", 42))
+		local chord_key = model.CHORD.key
+		model.CHORD.key = "escape"
+		assert.equals("⌃⌥⇧ ⎋ stop · X discard", model.pillText("normal", 0).right)
+		model.CHORD.key = chord_key
+	end)
+
+	it("places a floating pill below the usable screen top", function()
+		assert.same({ x = 284, y = 37, w = 232, h = 30 }, model.floatingPillFrame(rect(-100, 25, 1000, 800)))
+		assert.is_nil(model.floatingPillFrame(rect(0, 0, 0, 0)))
+	end)
+
 	it("formats elapsed time and warning tone", function()
 		assert.equals("0:00", model.formatElapsed(-1))
 		assert.equals("9:00", model.formatElapsed(540.9))
@@ -747,6 +858,14 @@ describe("screen recording presentation helpers", function()
 		assert.equals("● 9:00 · 1:00 left · MIC", title[1].text)
 		assert.equals("warn", title[1].role)
 		assert.equals(0, #model.menuTitle("idle", 0))
+		local armed_title = model.menuTitle({
+			state = "recording",
+			session = { started_at = 100 },
+			discard_remaining = 2,
+		}, 142)
+		assert.equals("✕ Discard? 0:42", armed_title[1].text)
+		assert.equals("accent", armed_title[1].role)
+		assert.equals(0, #model.menuTitle({ state = "stopping", discarding = true }, 0))
 
 		local items = model.menuItems(
 			state("recording", {
@@ -764,7 +883,21 @@ describe("screen recording presentation helpers", function()
 		assert.equals("cycle_keys", items[3].action)
 		assert.equals("Stop & Upload  " .. model.CHORD_LABEL, items[4].segments[1].text)
 		assert.equals("stop_upload", items[4].action)
+		assert.equals("Discard Recording…  " .. model.DISCARD_CHORD_LABEL, items[5].segments[1].text)
 		assert.equals("discard", items[5].action)
+		local armed_items = model.menuItems({
+			state = "recording",
+			session = { started_at = 100 },
+			discard_remaining = 2,
+		}, 142)
+		assert.equals("✕ Discard recording? · 0:42", armed_items[1].segments[1].text)
+		assert.same({ "discard_now", "keep_recording", "stop_upload" }, {
+			armed_items[2].action,
+			armed_items[3].action,
+			armed_items[4].action,
+		})
+		assert.equals("Discard Now  " .. model.DISCARD_CHORD_LABEL, armed_items[2].segments[1].text)
+		assert.equals(0, #model.menuItems({ state = "stopping", discarding = true }, 0))
 		local failed = model.menuItems("failed")
 		assert.same({ "retry", "reveal", "show_log", "dismiss" }, {
 			failed[2].action,

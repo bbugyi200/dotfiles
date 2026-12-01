@@ -4,6 +4,11 @@ local M = {}
 
 M.CHORD = { mods = { "ctrl", "alt", "shift" }, key = "v" }
 M.CHORD_LABEL = "⌃⌥⇧V"
+M.DISCARD_CHORD = { mods = { "ctrl", "alt", "shift" }, key = "x" }
+M.DISCARD_CHORD_LABEL = "⌃⌥⇧X"
+M.MODS_LABEL = "⌃⌥⇧"
+M.DISCARD_CONFIRM_SECONDS = 3
+M.DISCARD_MIN_GAP = 0.1
 M.ACCENT = "#E3413B"
 M.WARN = "#FF9F0A"
 M.OK = "#30d158"
@@ -13,7 +18,7 @@ M.DEBOUNCE = 0.15
 M.CHROME_GAP = 4
 M.SETTINGS_KEY = "macrecLastRegion"
 M.FALLBACK_SETTINGS_KEY = "macscrotLastRegion"
-M.PILL_WIDTH = 190
+M.PILL_WIDTH = 232
 M.PILL_HEIGHT = 30
 M.KEYS_DEFAULT = "all"
 M.KEYS_MODES = { "all", "chords", "off" }
@@ -127,6 +132,39 @@ local function elapsed_for(model, now)
 		return 0
 	end
 	return math.max(0, now - started_at)
+end
+
+function M.discardArmRemaining(model, now)
+	if
+		type(model) ~= "table"
+		or model.state ~= M.STATES.recording
+		or not is_number(model.discardArmedAt)
+		or not is_number(model.discardArmedUntil)
+		or not is_number(now)
+		or now >= model.discardArmedUntil
+	then
+		return nil
+	end
+	return model.discardArmedUntil - now
+end
+
+local function confirm_discard(model, effects, event)
+	model.state = M.STATES.stopping
+	model.stopReason = "discard"
+	model.discardPending = true
+	model.discardArmedAt = nil
+	model.discardArmedUntil = nil
+	if is_number(event and event.change_count) then
+		model.clipboardBaseline = event.change_count
+		model.clipboardBaselines = model.clipboardBaselines or {}
+		if model.session and model.session.id then
+			model.clipboardBaselines[model.session.id] = event.change_count
+		end
+	end
+	hide_overlays(effects)
+	effect(effects, "discard_fade", { session = copy_table(model.session) })
+	effect(effects, "discard", { session_id = model.session and model.session.id })
+	effect(effects, "update_menu")
 end
 
 -- Forward declaration: defined below with display_path.
@@ -357,6 +395,54 @@ function M.reduce(previous, event, now)
 				fallback_settings_key = M.FALLBACK_SETTINGS_KEY,
 			})
 		end
+	elseif kind == "discard_chord" then
+		if event["repeat"] == true then
+			return model, effects
+		end
+		if model.state == M.STATES.selecting then
+			model.state = M.STATES.idle
+			effect(effects, "close_selector")
+			effect(effects, "update_menu")
+		elseif model.state == M.STATES.starting then
+			model.discardPending = true
+			model.cancelPending = true
+			effect(effects, "update_menu")
+		elseif model.state == M.STATES.recording then
+			if M.discardArmRemaining(model, now) == nil then
+				model.discardArmedAt = now
+				model.discardArmedUntil = now + M.DISCARD_CONFIRM_SECONDS
+				effect(effects, "arm_discard", {
+					session_id = model.session and model.session.id,
+					armed_at = now,
+					seconds = M.DISCARD_CONFIRM_SECONDS,
+				})
+				effect(effects, "update_menu")
+			elseif now - model.discardArmedAt >= M.DISCARD_MIN_GAP then
+				confirm_discard(model, effects, event)
+			end
+		end
+	elseif kind == "discard_arm" then
+		if model.state == M.STATES.recording and M.discardArmRemaining(model, now) == nil then
+			model.discardArmedAt = now
+			model.discardArmedUntil = now + M.DISCARD_CONFIRM_SECONDS
+			effect(effects, "arm_discard", {
+				session_id = model.session and model.session.id,
+				armed_at = now,
+				seconds = M.DISCARD_CONFIRM_SECONDS,
+			})
+			effect(effects, "update_menu")
+		end
+	elseif kind == "discard_disarm" then
+		local matches_arm = event.armed_at == nil or event.armed_at == model.discardArmedAt
+		if model.state == M.STATES.recording and model.discardArmedAt ~= nil and matches_arm then
+			model.discardArmedAt = nil
+			model.discardArmedUntil = nil
+			effect(effects, "disarm_discard", {
+				session_id = model.session and model.session.id,
+				armed_at = event.armed_at,
+			})
+			effect(effects, "update_menu")
+		end
 	elseif kind == "enter" then
 		if model.state ~= M.STATES.selecting then
 			return model, effects
@@ -415,8 +501,9 @@ function M.reduce(previous, event, now)
 			model.state = M.STATES.stopping
 			model.discardPending = true
 			model.cancelPending = false
-			effect(effects, "discard", { session_id = session.id })
 			hide_overlays(effects)
+			effect(effects, "discard_fade", { session = copy_table(session) })
+			effect(effects, "discard", { session_id = session.id })
 			effect(effects, "update_menu")
 		else
 			model.state = M.STATES.recording
@@ -454,16 +541,7 @@ function M.reduce(previous, event, now)
 		end
 	elseif kind == "discard_confirmed" then
 		if model.state == M.STATES.recording then
-			model.state = M.STATES.stopping
-			model.stopReason = "discard"
-			model.discardPending = true
-			if is_number(event.change_count) then
-				model.clipboardBaseline = event.change_count
-			end
-			hide_overlays(effects)
-			effect(effects, "flash_shutter")
-			effect(effects, "discard", { session_id = model.session.id })
-			effect(effects, "update_menu")
+			confirm_discard(model, effects, event)
 		end
 	elseif kind == "recorder_gone" or kind == "stop_done" then
 		if is_number(event.change_count) and model.clipboardBaseline == nil then
@@ -502,12 +580,29 @@ function M.reduce(previous, event, now)
 		refresh_from_status(model, effects, event)
 	elseif kind == "tick" then
 		if model.state == M.STATES.recording then
+			if model.discardArmedAt ~= nil and now >= (model.discardArmedUntil or 0) then
+				local armed_at = model.discardArmedAt
+				model.discardArmedAt = nil
+				model.discardArmedUntil = nil
+				effect(effects, "disarm_discard", {
+					session_id = model.session and model.session.id,
+					armed_at = armed_at,
+				})
+				effect(effects, "update_menu")
+			end
 			if elapsed_for(model, now) >= M.CAP_SECONDS then
 				stop_recording(model, effects, "cap", event)
 			else
 				effect(effects, "update_menu", { elapsed = elapsed_for(model, now) })
 			end
 		end
+	end
+	if model.state ~= M.STATES.recording then
+		model.discardArmedAt = nil
+		model.discardArmedUntil = nil
+	elseif previous and previous.session and model.session and previous.session.id ~= model.session.id then
+		model.discardArmedAt = nil
+		model.discardArmedUntil = nil
 	end
 	return model, effects
 end
@@ -624,6 +719,45 @@ function M.formatElapsed(seconds)
 	return string.format("%d:%02d", math.floor(elapsed / 60), elapsed % 60)
 end
 
+local function chord_key_label(chord)
+	if chord.key == "escape" then
+		return "⎋"
+	end
+	return tostring(chord.key or ""):upper()
+end
+
+function M.pillText(mood, elapsed)
+	if mood == "armed" then
+		return {
+			left = "✕ Discard " .. M.formatElapsed(elapsed) .. "?",
+			right = M.DISCARD_CHORD_LABEL .. " again",
+		}
+	elseif mood == "discarded" then
+		return { center = "✕ Recording discarded" }
+	end
+	return {
+		left = M.formatElapsed(elapsed),
+		right = M.MODS_LABEL
+			.. " "
+			.. chord_key_label(M.CHORD)
+			.. " stop · "
+			.. chord_key_label(M.DISCARD_CHORD)
+			.. " discard",
+	}
+end
+
+function M.floatingPillFrame(screenFrame)
+	if not valid_rect(screenFrame) then
+		return nil
+	end
+	return {
+		x = screenFrame.x + (screenFrame.w - M.PILL_WIDTH) / 2,
+		y = screenFrame.y + 12,
+		w = M.PILL_WIDTH,
+		h = M.PILL_HEIGHT,
+	}
+end
+
 function M.timerTone(seconds)
 	return is_number(seconds) and seconds >= M.WARN_AT and "warn" or "accent"
 end
@@ -647,12 +781,18 @@ local function elapsed_for_session(session, now)
 end
 
 function M.menuTitle(value, now)
+	if type(value) == "table" and value.discarding == true then
+		return {}
+	end
 	local state, session = state_and_session(value)
 	local elapsed = elapsed_for_session(session, now)
 	local text = ""
 	local role = "label"
 	if state == M.STATES.recording then
-		if elapsed >= M.WARN_AT then
+		if type(value) == "table" and value.discard_remaining ~= nil then
+			text = "✕ Discard? " .. M.formatElapsed(elapsed)
+			role = "accent"
+		elseif elapsed >= M.WARN_AT then
 			text = "● "
 				.. M.formatElapsed(elapsed)
 				.. " · "
@@ -698,9 +838,20 @@ local function row(kind, text, role, action, enabled)
 end
 
 function M.menuItems(value, now)
+	if type(value) == "table" and value.discarding == true then
+		return {}
+	end
 	local state, session = state_and_session(value)
 	local elapsed = elapsed_for_session(session, now)
 	if state == M.STATES.recording then
+		if type(value) == "table" and value.discard_remaining ~= nil then
+			return {
+				row("header", "✕ Discard recording? · " .. M.formatElapsed(elapsed), "accent", nil, false),
+				row("action", "Discard Now  " .. M.DISCARD_CHORD_LABEL, "action", "discard_now", true),
+				row("action", "Keep Recording", "action", "keep_recording", true),
+				row("action", "Stop & Upload  " .. M.CHORD_LABEL, "action", "stop_upload", true),
+			}
+		end
 		local region = session.region or {}
 		local size = is_number(region.w)
 				and is_number(region.h)
@@ -716,7 +867,7 @@ function M.menuItems(value, now)
 			row("info", size .. " · " .. display .. " · " .. mic, "info", nil, false),
 			row("action", keys_label, "action", "cycle_keys", true),
 			row("action", "Stop & Upload  " .. M.CHORD_LABEL, "action", "stop_upload", true),
-			row("action", "Discard Recording…", "action", "discard", true),
+			row("action", "Discard Recording…  " .. M.DISCARD_CHORD_LABEL, "action", "discard", true),
 		}
 	elseif state == M.STATES.selecting then
 		return {

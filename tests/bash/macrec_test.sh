@@ -454,6 +454,33 @@ function test_orphan_detection_and_recover() {
   assert_equals "recovered" "$(jq -r '.stop_reason' "${sdir}/session.json")"
 }
 
+function test_recover_honors_discard_marker() {
+  local sdir
+  sdir="$(session_path orphan_discard)"
+  mkdir -p "${sdir}/owner.lock"
+  printf '999999\n' >"${sdir}/owner.lock/pid"
+  jq -n -c '{
+    schema:1,id:"orphan_discard",name:"clip",status:"recording",
+    region:{x:0,y:0,w:80,h:80},mic:false,probe:false,
+    started_at:100,cap_seconds:600,hosts:{},host_detail:{},recovered:false
+  }' >"${sdir}/session.json"
+  : >"${sdir}/log"
+  : >"${sdir}/discard"
+  : >"${sdir}/raw.mov"
+  : >"${sdir}/keys.jsonl"
+  : >"${sdir}/keys.vtt"
+
+  run_macrec recover orphan_discard
+  assert_equals "0" "${RUN_RC}"
+  assert_equals '{"id":"orphan_discard","discarded":true}' "$(cat "${STDOUT_FILE}")"
+  assert_not_contains "ship|--session orphan_discard" "$(cat "${EVENT_LOG}")"
+  assert_equals "discarded" "$(jq -r '.status' "${sdir}/session.json")"
+  assert_equals "discard" "$(jq -r '.stop_reason' "${sdir}/session.json")"
+  assert_file_not_exists "${sdir}/raw.mov"
+  assert_file_not_exists "${sdir}/keys.jsonl"
+  assert_file_not_exists "${sdir}/keys.vtt"
+}
+
 function test_pid_reuse_safety() {
   run_macrec start 0,0,80,80 --probe
   assert_equals "0" "${RUN_RC}"

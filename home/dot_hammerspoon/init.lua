@@ -63,8 +63,9 @@ end)
 -- Record a selected screen region and upload it via ~/bin/macrec.
 -- The selector preloads the last recording rectangle, seeded from the screenshot
 -- default on first use. Enter starts; ⌘Enter also saves that rectangle as the
--- default. Press the chord again to stop. Then macrec owns capture, encode,
--- upload, clipboard, and success notification behavior.
+-- default. Press the chord again to stop; double-press ⌃⌥⇧X to discard. The runtime
+-- binds that discard chord only while the recorder is starting or recording. Then
+-- macrec owns capture, encode, upload, clipboard, and success notification behavior.
 hs.hotkey.bind(ScreenRecorder.CHORD.mods, ScreenRecorder.CHORD.key, nil, function()
 	ScreenRecorder.onChord()
 end)

@@ -58,6 +58,7 @@ local render_menu
 local ensure_tick
 local ensure_poll
 local ensure_spinner
+local ensure_discard_hotkey
 local hide_recording_chrome
 local show_recording_chrome
 local redraw_chrome
@@ -827,7 +828,7 @@ local function is_event_object(event)
 	return kind == "table" or kind == "userdata"
 end
 
-local function event_matches_chord(event)
+local function event_matches(event, chord)
 	if not is_event_object(event) then
 		return false
 	end
@@ -841,7 +842,7 @@ local function event_matches_chord(event)
 		end
 	end
 	local needed = {}
-	for _, name in ipairs(Model.CHORD.mods) do
+	for _, name in ipairs(chord.mods) do
 		needed[name] = true
 	end
 	for _, name in ipairs({ "cmd", "ctrl", "alt", "shift", "fn" }) do
@@ -849,7 +850,7 @@ local function event_matches_chord(event)
 			return false
 		end
 	end
-	local want = Model.CHORD.key
+	local want = chord.key
 	if type(event.getCharacters) == "function" then
 		local ok, chars = pcall(function()
 			return event:getCharacters()
@@ -867,6 +868,10 @@ local function event_matches_chord(event)
 		end
 	end
 	return false
+end
+
+local function event_matches_chord(event)
+	return event_matches(event, Model.CHORD)
 end
 
 local function event_matches_still_chord(event)
@@ -1024,6 +1029,10 @@ local function open_selector()
 				end
 				return true
 			end
+			if event_matches(event, Model.DISCARD_CHORD) then
+				ctx.cancel()
+				return true
+			end
 			if event_matches_chord(event) then
 				M.onChord(event)
 				return true
@@ -1041,9 +1050,15 @@ local function stop_chrome_timers()
 	stop_runtime_object("breath timer", runtime.breathTimer)
 	stop_runtime_object("pill blink timer", runtime.pillBlinkTimer)
 	stop_runtime_object("shutter timer", runtime.shutterTimer)
+	stop_runtime_object("discard arm timer", runtime.discardArmTimer)
+	stop_runtime_object("discard toast timer", runtime.discardToastTimer)
+	stop_runtime_object("discard cleanup timer", runtime.discardCleanupTimer)
 	runtime.breathTimer = nil
 	runtime.pillBlinkTimer = nil
 	runtime.shutterTimer = nil
+	runtime.discardArmTimer = nil
+	runtime.discardToastTimer = nil
+	runtime.discardCleanupTimer = nil
 end
 
 hide_recording_chrome = function()
@@ -1062,6 +1077,8 @@ hide_recording_chrome = function()
 	runtime.chromeSession = nil
 	runtime.chromeScreenId = nil
 	runtime.chromeScreenFrame = nil
+	runtime.chromeExit = nil
+	runtime.floatingPill = false
 	runtime.breathPhase = 0
 	runtime.pillBlinkOn = true
 	runtime.shutterFlash = false
@@ -1076,6 +1093,9 @@ local function breath_alpha()
 end
 
 local function accent_color(alpha)
+	if runtime.chromeExit == "discard" then
+		return { white = 0.6, alpha = alpha or 1 }
+	end
 	if runtime.shutterFlash then
 		return { white = 1, alpha = alpha or 1 }
 	end
@@ -1097,7 +1117,7 @@ local function canvas_frame(canvas)
 	return canvas.frame
 end
 
-local function new_chrome_canvas(frame, kind)
+local function new_chrome_canvas(frame, kind, floating)
 	local canvas = hs.canvas.new(frame)
 	if not canvas then
 		return nil
@@ -1111,8 +1131,71 @@ local function new_chrome_canvas(frame, kind)
 		canvas = canvas,
 		kind = kind,
 		frame = copy_rect(frame),
+		floating = floating == true,
 	})
 	return canvas
+end
+
+local function pill_canvas_entry()
+	for _, entry in ipairs(runtime.chromeCanvases or {}) do
+		if entry.kind == "pill" then
+			return entry
+		end
+	end
+	return nil
+end
+
+local function delete_floating_pill()
+	local retained = {}
+	for _, entry in ipairs(runtime.chromeCanvases or {}) do
+		if entry.kind == "pill" and entry.floating then
+			local canvas = entry.canvas or entry
+			pcall(function()
+				canvas:hide(0)
+			end)
+			pcall(function()
+				canvas:delete()
+			end)
+		else
+			table.insert(retained, entry)
+		end
+	end
+	runtime.chromeCanvases = retained
+	runtime.floatingPill = false
+end
+
+local function ensure_pill_canvas(session)
+	runtime.chromeCanvases = runtime.chromeCanvases or {}
+	if pill_canvas_entry() then
+		return true
+	end
+	session = session or runtime.chromeSession or {}
+	local layout = runtime.chromeLayout
+	local frame = runtime.chromeScreenFrame
+	if not frame then
+		local screen = screen_for_region(session.region)
+			or (hs.screen and hs.screen.mainScreen and hs.screen.mainScreen())
+		frame = screen_frame(screen) or main_screen_frame()
+		runtime.chromeScreenId = screen_id(screen)
+		runtime.chromeScreenFrame = copy_rect(frame)
+	end
+	if not layout and session.region then
+		layout = Model.chromeLayout(session.region, frame)
+		runtime.chromeLayout = layout
+		runtime.chromeSession = session
+	end
+	local pill_frame = layout and layout.pill and layout.pill.frame
+	local floating = false
+	if not pill_frame then
+		pill_frame = Model.floatingPillFrame(frame)
+		floating = true
+	end
+	if not pill_frame then
+		return false
+	end
+	new_chrome_canvas(pill_frame, "pill", floating)
+	runtime.floatingPill = floating
+	return pill_canvas_entry() ~= nil
 end
 
 local function bracket_elements(brackets, canvas_frame, alpha)
@@ -1161,7 +1244,7 @@ local function hairline_element(strip, canvas_frame)
 		type = "rectangle",
 		action = "fill",
 		frame = to_local(strip, canvas_frame),
-		fillColor = { hex = Model.ACCENT, alpha = 0.7 },
+		fillColor = accent_color(0.7),
 	}
 end
 
@@ -1170,28 +1253,90 @@ local function pill_elements(session, canvas_frame)
 	if session and type(session.started_at) == "number" then
 		elapsed = math.max(0, now_seconds() - session.started_at)
 	end
-	local dot = (runtime.reduceMotion or runtime.pillBlinkOn) and "●" or " "
-	local text = string.format("%s %s  %s to stop", dot, Model.formatElapsed(elapsed), Model.CHORD_LABEL)
-	return {
+	local remaining = Model.discardArmRemaining(runtime.model, now_seconds())
+	local mood = runtime.chromeExit == "discard" and "discarded" or (remaining and "armed" or "normal")
+	local copy = Model.pillText(mood, elapsed)
+	local background = {
 		{
 			type = "rectangle",
 			action = "fill",
 			frame = { x = 0, y = 0, w = canvas_frame.w, h = canvas_frame.h },
-			fillColor = { white = 0, alpha = 0.72 },
+			fillColor = mood == "armed" and { hex = Model.ACCENT, alpha = 0.94 } or { white = 0, alpha = 0.72 },
 			roundedCorners = true,
 			radius = 8,
 		},
-		{
+	}
+	if mood == "normal" then
+		local dot_alpha = (runtime.reduceMotion or runtime.pillBlinkOn) and 1 or 0.25
+		table.insert(background, {
+			type = "circle",
+			action = "fill",
+			frame = { x = 10, y = 11, w = 8, h = 8 },
+			fillColor = { hex = Model.ACCENT, alpha = dot_alpha },
+		})
+		table.insert(background, {
 			type = "text",
 			action = "fill",
-			frame = { x = 8, y = 5, w = canvas_frame.w - 16, h = canvas_frame.h - 10 },
-			text = text,
+			frame = { x = 24, y = 5, w = 48, h = canvas_frame.h - 10 },
+			text = copy.left,
 			textColor = { white = 1, alpha = 0.98 },
 			textFont = ".AppleSystemUIFont",
 			textSize = 12,
+			textAlignment = "left",
+		})
+		table.insert(background, {
+			type = "text",
+			action = "fill",
+			frame = { x = 76, y = 5, w = canvas_frame.w - 84, h = canvas_frame.h - 10 },
+			text = copy.right,
+			textColor = { white = 1, alpha = 0.6 },
+			textFont = ".AppleSystemUIFont",
+			textSize = 11,
+			textAlignment = "right",
+		})
+	elseif mood == "armed" then
+		table.insert(background, {
+			type = "text",
+			action = "fill",
+			frame = { x = 8, y = 4, w = 132, h = canvas_frame.h - 9 },
+			text = copy.left,
+			textColor = { white = 1, alpha = 1 },
+			textFont = ".AppleSystemUIFont",
+			textSize = 12,
+			textAlignment = "left",
+		})
+		table.insert(background, {
+			type = "text",
+			action = "fill",
+			frame = { x = 138, y = 4, w = canvas_frame.w - 146, h = canvas_frame.h - 9 },
+			text = copy.right,
+			textColor = { white = 1, alpha = 0.85 },
+			textFont = ".AppleSystemUIFont",
+			textSize = 10,
+			textAlignment = "right",
+		})
+		if not runtime.reduceMotion then
+			local fraction = math.max(0, math.min(1, (remaining or 0) / Model.DISCARD_CONFIRM_SECONDS))
+			table.insert(background, {
+				type = "rectangle",
+				action = "fill",
+				frame = { x = 8, y = canvas_frame.h - 4, w = (canvas_frame.w - 16) * fraction, h = 2 },
+				fillColor = { white = 1, alpha = 0.8 },
+			})
+		end
+	else
+		table.insert(background, {
+			type = "text",
+			action = "fill",
+			frame = { x = 8, y = 5, w = canvas_frame.w - 16, h = canvas_frame.h - 10 },
+			text = copy.center,
+			textColor = { white = 1, alpha = 0.92 },
+			textFont = ".AppleSystemUIFont",
+			textSize = 12,
 			textAlignment = "center",
-		},
-	}
+		})
+	end
+	return background
 end
 
 redraw_chrome = function()
@@ -1300,6 +1445,10 @@ show_recording_chrome = function(session)
 end
 
 local function flash_shutter()
+	runtime.chromeExit = "shutter"
+	stop_runtime_object("discard arm timer", runtime.discardArmTimer)
+	runtime.discardArmTimer = nil
+	delete_floating_pill()
 	if runtime.reduceMotion then
 		hide_recording_chrome()
 		return
@@ -1322,11 +1471,95 @@ local function flash_shutter()
 	end)
 end
 
+local function discard_fade(session)
+	stop_runtime_object("breath timer", runtime.breathTimer)
+	stop_runtime_object("pill blink timer", runtime.pillBlinkTimer)
+	stop_runtime_object("discard arm timer", runtime.discardArmTimer)
+	stop_runtime_object("shutter timer", runtime.shutterTimer)
+	runtime.breathTimer = nil
+	runtime.pillBlinkTimer = nil
+	runtime.discardArmTimer = nil
+	runtime.shutterTimer = nil
+	runtime.reduceMotion = read_reduce_motion()
+	runtime.chromeExit = "discard"
+	runtime.shutterFlash = false
+	ensure_pill_canvas(session)
+	redraw_chrome()
+	stop_runtime_object("discard toast timer", runtime.discardToastTimer)
+	stop_runtime_object("discard cleanup timer", runtime.discardCleanupTimer)
+	runtime.discardToastTimer = hs.timer.doAfter(0.9, function()
+		runtime.discardToastTimer = nil
+		if runtime.chromeExit ~= "discard" then
+			return
+		end
+		local fade = runtime.reduceMotion and 0 or 0.35
+		for _, entry in ipairs(runtime.chromeCanvases or {}) do
+			local canvas = entry.canvas or entry
+			pcall(function()
+				canvas:hide(fade)
+			end)
+		end
+		if runtime.reduceMotion then
+			hide_recording_chrome()
+		else
+			runtime.discardCleanupTimer = hs.timer.doAfter(0.35, function()
+				runtime.discardCleanupTimer = nil
+				hide_recording_chrome()
+			end)
+		end
+	end)
+end
+
 local function non_terminal_state(state)
 	return state == Model.STATES.starting
 		or state == Model.STATES.recording
 		or state == Model.STATES.stopping
 		or state == Model.STATES.shipping
+end
+
+local function stop_discard_arm_timer()
+	stop_runtime_object("discard arm timer", runtime.discardArmTimer)
+	runtime.discardArmTimer = nil
+end
+
+ensure_discard_hotkey = function()
+	local state = runtime.model and runtime.model.state
+	local should_enable = state == Model.STATES.starting or state == Model.STATES.recording
+	if should_enable and not runtime.discardHotkey then
+		if not hs.hotkey or type(hs.hotkey.new) ~= "function" then
+			log_message("discard hotkey API is unavailable")
+			return
+		end
+		local ok, hotkey = pcall(hs.hotkey.new, Model.DISCARD_CHORD.mods, Model.DISCARD_CHORD.key, function()
+			M.onDiscardChord()
+		end)
+		if ok and hotkey then
+			runtime.discardHotkey = hotkey
+			runtime.discardHotkeyEnabled = false
+		else
+			log_message("discard hotkey could not be created: %s", tostring(hotkey))
+			return
+		end
+	end
+	local hotkey = runtime.discardHotkey
+	if not hotkey then
+		return
+	end
+	if runtime.discardHotkeyEnabled ~= should_enable then
+		local method = should_enable and "enable" or "disable"
+		if type(hotkey[method]) ~= "function" then
+			log_message("discard hotkey has no %s method", method)
+			return
+		end
+		local ok, err = pcall(function()
+			hotkey[method](hotkey)
+		end)
+		if ok then
+			runtime.discardHotkeyEnabled = should_enable
+		else
+			log_message("discard hotkey %s failed: %s", method, tostring(err))
+		end
+	end
 end
 
 ensure_tick = function()
@@ -1361,7 +1594,9 @@ end
 
 ensure_spinner = function()
 	local state = runtime.model and runtime.model.state
-	local spinning = (state == Model.STATES.stopping or state == Model.STATES.shipping) and not runtime.reduceMotion
+	local spinning = (state == Model.STATES.stopping or state == Model.STATES.shipping)
+		and not runtime.reduceMotion
+		and not (runtime.model and runtime.model.discardPending)
 	if spinning then
 		if not runtime.spinnerTimer then
 			runtime.spinnerIndex = 1
@@ -1474,6 +1709,8 @@ local function menu_segments()
 		state = model.state,
 		session = model.session,
 		shipping_count = shipping_count(),
+		discard_remaining = Model.discardArmRemaining(model, now_seconds()),
+		discarding = model.discardPending == true,
 	}, now_seconds())
 	if runtime.spinnerTimer and type(segments) == "table" and segments[1] then
 		local frame = M.SPINNER_FRAMES[runtime.spinnerIndex or 1] or "◐"
@@ -1494,32 +1731,17 @@ local function session_log()
 	return session.log
 end
 
-local function confirm_discard()
-	local elapsed = Model.formatElapsed(0)
-	local session = runtime.model and runtime.model.session
-	if session and type(session.started_at) == "number" then
-		elapsed = Model.formatElapsed(math.max(0, now_seconds() - session.started_at))
-	end
-	local message = elapsed .. " will be deleted and nothing uploaded."
-	local button = "Keep Recording"
-	if hs.dialog and type(hs.dialog.blockAlert) == "function" then
-		local ok, result = pcall(hs.dialog.blockAlert, "Discard this recording?", message, "Discard", "Keep Recording")
-		if ok and type(result) == "string" then
-			button = result
-		end
-	end
-	if button == "Discard" then
-		dispatch({ type = "discard_confirmed", change_count = pasteboard_count() })
-	end
-end
-
 local function handle_menu_action(action)
 	if action == "stop_upload" then
 		dispatch({ type = "stop", reason = "menu", change_count = pasteboard_count() })
 	elseif action == "cycle_keys" then
 		dispatch({ type = "cycle_keys" })
 	elseif action == "discard" then
-		confirm_discard()
+		dispatch({ type = "discard_arm" })
+	elseif action == "discard_now" then
+		dispatch({ type = "discard_confirmed", change_count = pasteboard_count() })
+	elseif action == "keep_recording" then
+		dispatch({ type = "discard_disarm" })
 	elseif action == "cancel" then
 		M.onChord()
 	elseif action == "retry" then
@@ -1554,6 +1776,8 @@ local function build_menu_items()
 	local rows = Model.menuItems({
 		state = model.state,
 		session = model.session,
+		discard_remaining = Model.discardArmRemaining(model, now_seconds()),
+		discarding = model.discardPending == true,
 	}, now_seconds())
 	local items = {}
 	for _, row in ipairs(rows or {}) do
@@ -1680,12 +1904,15 @@ end
 apply_effects = function(effects)
 	local hide = false
 	local flash = false
+	local discard_exit = nil
 	for _, item in ipairs(effects or {}) do
 		local kind = item.type
 		if kind == "hide_chrome" then
 			hide = true
 		elseif kind == "flash_shutter" then
 			flash = true
+		elseif kind == "discard_fade" then
+			discard_exit = item
 		elseif kind == "open_selector" then
 			open_selector()
 		elseif kind == "close_selector" then
@@ -1695,7 +1922,39 @@ apply_effects = function(effects)
 		elseif kind == "stop_recorder" then
 			stop_recorder(item)
 		elseif kind == "discard" then
-			run_macrec({ "discard" })
+			run_macrec({ "discard" }, function(exit_code, _stdout, stderr)
+				if exit_code ~= 0 then
+					local detail = tostring(stderr or "")
+					detail = detail:gsub("^%s+", ""):gsub("%s+$", "")
+					if detail == "" then
+						detail = "The recording could not be discarded."
+					end
+					if runtime.model then
+						runtime.model.discardPending = false
+					end
+					MacNotify.post("Couldn't discard recording", "", detail)
+					refresh_status()
+				end
+			end)
+		elseif kind == "arm_discard" then
+			ensure_pill_canvas(runtime.model and runtime.model.session)
+			stop_discard_arm_timer()
+			redraw_chrome()
+			local armed_at = item.armed_at
+			local session_id = item.session_id
+			local seconds = item.seconds or Model.DISCARD_CONFIRM_SECONDS
+			runtime.discardArmTimer = hs.timer.doAfter(seconds, function()
+				runtime.discardArmTimer = nil
+				dispatch({
+					type = "discard_disarm",
+					armed_at = armed_at,
+					session_id = session_id,
+				})
+			end)
+		elseif kind == "disarm_discard" then
+			stop_discard_arm_timer()
+			delete_floating_pill()
+			redraw_chrome()
 		elseif kind == "show_chrome" then
 			show_recording_chrome(item.session)
 		elseif kind == "show_keys" then
@@ -1728,13 +1987,19 @@ apply_effects = function(effects)
 			end
 		end
 	end
-	if flash then
+	if discard_exit then
+		discard_fade(discard_exit.session)
+	elseif flash then
 		flash_shutter()
-	elseif hide then
+	elseif hide and not runtime.chromeExit then
 		hide_recording_chrome()
+	end
+	if not Model.discardArmRemaining(runtime.model, now_seconds()) then
+		stop_discard_arm_timer()
 	end
 	render_menu()
 	ensure_tick()
+	ensure_discard_hotkey()
 	ensure_poll()
 	ensure_spinner()
 end
@@ -1878,6 +2143,13 @@ end
 
 local function teardown_runtime()
 	runtime.tearingDown = true
+	if runtime.discardHotkey then
+		pcall(function()
+			runtime.discardHotkey:delete()
+		end)
+	end
+	runtime.discardHotkey = nil
+	runtime.discardHotkeyEnabled = false
 	close_selector()
 	stop_runtime_object("path watcher", runtime.watcher)
 	stop_runtime_object("status watcher", runtime.statusWatcher)
@@ -1922,6 +2194,14 @@ function M.onChord(event)
 	})
 end
 
+function M.onDiscardChord(event)
+	dispatch({
+		type = "discard_chord",
+		["repeat"] = event_is_repeat(event),
+		change_count = pasteboard_count(),
+	})
+end
+
 function M.isChordEvent(event)
 	return event_matches_chord(event)
 end
@@ -1940,7 +2220,16 @@ function M.start(options)
 	runtime.home = options.home or os.getenv("HOME") or ""
 	runtime.doctorPath = options.doctor_path or (runtime.home .. "/bin/macrec_doctor")
 	runtime.macrecPath = options.macrec_path or (runtime.home .. "/bin/macrec")
-	runtime.nowFn = options.now or os.time
+	runtime.nowFn = options.now
+		or function()
+			if hs.timer and type(hs.timer.secondsSinceEpoch) == "function" then
+				local ok, value = pcall(hs.timer.secondsSinceEpoch)
+				if ok and type(value) == "number" then
+					return value
+				end
+			end
+			return os.time()
+		end
 	runtime.freshSeconds = options.fresh_seconds or M.FRESH_SECONDS
 	runtime.macrecDir = runtime.home .. "/tmp/screencasts/.macrec"
 	runtime.requestsDir = runtime.macrecDir .. "/requests"

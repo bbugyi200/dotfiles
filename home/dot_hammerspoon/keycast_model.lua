@@ -20,6 +20,7 @@ M.DEFAULT_CONTENT_WIDTH = 480
 
 M.RECORDER_CHORDS = {
 	{ key = "v", modifiers = { ctrl = true, alt = true, shift = true } },
+	{ key = "x", modifiers = { ctrl = true, alt = true, shift = true } },
 	{ key = "s", modifiers = { ctrl = true, alt = true, shift = true } },
 }
 
