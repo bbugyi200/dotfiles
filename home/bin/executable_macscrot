@@ -1,13 +1,19 @@
 #!/usr/bin/env bash
 #
-# Capture an interactively-selected screen region on the MacBook and upload it
-# to both tailnet Linux hosts (apollo and athena) in parallel. SASE prompts
-# later fetch the most recent uploads with the `#sshot` macro.
+# Capture a screen region on the MacBook and upload it to both tailnet Linux
+# hosts (apollo and athena). Annotated captures are staged privately and only
+# published after the offline renderer succeeds.
 
 set -euo pipefail
 
 SSH_OPTS=(-o BatchMode=yes -o ConnectTimeout=8 -o ConnectionAttempts=1)
 SCREENCAPTURE_BIN="${SCREENCAPTURE_BIN:-/usr/sbin/screencapture}"
+JQ_BIN="${JQ_BIN:-/usr/bin/jq}"
+MACSCROT_RENDER_BIN="${MACSCROT_RENDER_BIN:-$HOME/bin/macscrot_render}"
+
+usage() {
+	echo "usage: macscrot [x,y,w,h] | macscrot --stage x,y,w,h | macscrot --ship STAGED.png [--marks SPEC.json] [--name NAME] [--no-clipboard] [--no-notify]" >&2
+}
 
 # Copy a string to the macOS clipboard. Returns nonzero if pbcopy is missing or
 # the copy fails, so the caller can decide how to degrade.
@@ -24,10 +30,8 @@ copy_to_clipboard() {
 	printf '%s' "$text" | "$pbcopy_bin"
 }
 
-# Show a macOS notification titled "Screenshot uploaded" with the given subtitle
-# and message. Dynamic strings are passed as argv (read via `on run argv`)
-# instead of interpolated into AppleScript source, so paths/quotes/spaces never
-# need escaping. Returns nonzero if osascript is missing or fails.
+# Show a macOS notification titled "Screenshot uploaded". Dynamic strings are
+# passed as argv instead of interpolated into AppleScript source.
 notify_upload_finished() {
 	local subtitle="$1"
 	local message="$2"
@@ -44,117 +48,361 @@ notify_upload_finished() {
 end run' "$subtitle" "$message"
 }
 
+# Shared upload, clipboard, and notification flow. Plain captures keep their
+# direct scp-to-final behavior; staged captures upload a hidden .part and then
+# rename it into view on the remote host.
 upload_to_host() {
 	local host="$1"
-	ssh "${SSH_OPTS[@]}" "$host" "mkdir -p ~/${remote_dir}"
-	scp "${SSH_OPTS[@]}" -p "$local_path" "${host}:~/${remote_path}"
+	local part_path="${remote_dir}/.${basename}.part"
+	if [[ "$upload_mode" == "atomic" ]]; then
+		# shellcheck disable=SC2029 # Keep tilde expansion on the remote host.
+		ssh "${SSH_OPTS[@]}" "$host" "mkdir -p ~/${remote_dir}" || return 1
+		if ! scp "${SSH_OPTS[@]}" -p "$upload_path" "${host}:~/${part_path}"; then
+			# shellcheck disable=SC2029 # Keep tilde expansion on the remote host.
+			ssh "${SSH_OPTS[@]}" "$host" "rm -f ~/${part_path}" >/dev/null 2>&1 || true
+			return 1
+		fi
+		# shellcheck disable=SC2029 # Keep tilde expansion on the remote host.
+		if ! ssh "${SSH_OPTS[@]}" "$host" "mv -f ~/${part_path} ~/${remote_path}"; then
+			# shellcheck disable=SC2029 # Keep tilde expansion on the remote host.
+			ssh "${SSH_OPTS[@]}" "$host" "rm -f ~/${part_path}" >/dev/null 2>&1 || true
+			return 1
+		fi
+	else
+		# shellcheck disable=SC2029 # Keep tilde expansion on the remote host.
+		ssh "${SSH_OPTS[@]}" "$host" "mkdir -p ~/${remote_dir}"
+		scp "${SSH_OPTS[@]}" -p "$upload_path" "${host}:~/${remote_path}"
+	fi
+}
+
+finish_uploads() {
+	local clipboard_enabled="$1"
+	local notification_enabled="$2"
+	local notification_suffix="${3:-}"
+	local apollo_status=0
+	local athena_status=0
+	local ok_hosts=()
+	local fail_hosts=()
+	local clipboard_ok=1
+	local subtitle=""
+	local notification_message
+
+	upload_to_host apollo &
+	local apollo_pid=$!
+	upload_to_host athena &
+	local athena_pid=$!
+	wait "$apollo_pid" || apollo_status=$?
+	wait "$athena_pid" || athena_status=$?
+
+	if [[ "$apollo_status" -eq 0 ]]; then
+		ok_hosts+=(apollo)
+	else
+		fail_hosts+=(apollo)
+		echo "macscrot: warning: upload to apollo failed (exit ${apollo_status})" >&2
+	fi
+	if [[ "$athena_status" -eq 0 ]]; then
+		ok_hosts+=(athena)
+	else
+		fail_hosts+=(athena)
+		echo "macscrot: warning: upload to athena failed (exit ${athena_status})" >&2
+	fi
+
+	if [[ ${#ok_hosts[@]} -eq 0 ]]; then
+		echo "macscrot: upload failed on apollo and athena" >&2
+		return 1
+	fi
+
+	if [[ "$clipboard_enabled" == "1" ]]; then
+		# shellcheck disable=SC2088 # The clipboard needs the literal home-relative path.
+		local clipboard_path="~/tmp/screenshots/${basename}"
+		if ! copy_to_clipboard "$clipboard_path"; then
+			clipboard_ok=0
+			echo "macscrot: warning: could not copy path to clipboard" >&2
+		fi
+	fi
+
+	case "${ok_hosts[*]}" in
+	"apollo athena")
+		subtitle="Apollo + Athena"
+		;;
+	apollo)
+		subtitle="Apollo"
+		;;
+	athena)
+		subtitle="Athena"
+		;;
+	esac
+
+	if [[ "$clipboard_enabled" == "0" ]]; then
+		notification_message="Upload succeeded"
+	elif [[ "$clipboard_ok" -eq 1 ]]; then
+		notification_message="Path copied: ~/tmp/screenshots/${basename}"
+	else
+		notification_message="Upload succeeded; clipboard copy failed"
+	fi
+	if [[ ${#fail_hosts[@]} -gt 0 ]]; then
+		notification_message="${notification_message}; ${fail_hosts[*]} failed"
+	fi
+	if [[ -n "$notification_suffix" ]]; then
+		notification_message="${notification_message}${notification_suffix}"
+	fi
+
+	if [[ "$notification_enabled" == "1" ]] && ! notify_upload_finished "$subtitle" "$notification_message"; then
+		echo "macscrot: warning: could not show notification" >&2
+	fi
+
+	echo "local:  ${local_path}"
+	for host in "${ok_hosts[@]}"; do
+		echo "${host}: ~/${remote_path}"
+	done
+	if [[ "$clipboard_enabled" == "1" && "$clipboard_ok" -eq 1 ]]; then
+		echo "clipboard: ~/tmp/screenshots/${basename}"
+	fi
+}
+
+valid_region() {
+	[[ "$1" =~ ^-?[0-9]+,-?[0-9]+,[0-9]+,[0-9]+$ ]]
+}
+
+prepare_screenshot_dirs() {
+	mkdir -p "$screenshot_dir"
+}
+
+stage_capture() {
+	if [[ $# -ne 1 ]] || ! valid_region "$1"; then
+		usage
+		exit 2
+	fi
+	local capture_region="$1"
+	local staging_dir
+	local stage_id
+	local staged_path
+	prepare_screenshot_dirs
+	staging_dir="${screenshot_dir}/.staging"
+	mkdir -p "$staging_dir"
+	chmod 700 "$staging_dir"
+	find "$staging_dir" -type f -mmin +1440 -delete
+	stage_id="$(date +"%Y%m%d_%H%M%S")_$$_${RANDOM}"
+	staged_path="${staging_dir}/${stage_id}.png"
+	"$SCREENCAPTURE_BIN" -R "$capture_region" -t png "$staged_path" >/dev/null || true
+	if [[ ! -s "$staged_path" ]]; then
+		rm -f "$staged_path"
+		echo "macscrot: capture cancelled or empty, nothing staged" >&2
+		exit 1
+	fi
+	printf 'staged=%s\n' "$staged_path"
+}
+
+stage_path_error() {
+	echo "macscrot: staged capture must be a non-empty regular PNG directly inside ~/tmp/screenshots/.staging" >&2
+	exit 4
+}
+
+ship_capture() {
+	if [[ $# -lt 1 ]]; then
+		usage
+		exit 2
+	fi
+	local staged_input="$1"
+	shift
+	local marks_path=""
+	local requested_name=""
+	local no_clipboard=0
+	local no_notify=0
+	local staged_parent
+	local staged_name
+	local staging_dir
+	local staged_path
+	local spec_path=""
+	local have_marks=0
+	local have_name=0
+	local render_path=""
+	local upload_source
+	local name_base
+	local candidate
+	local suffix
+	local marks_count=0
+	local redactions_count=0
+	local notification_suffix=""
+	local marks_phrase=""
+	local redactions_phrase=""
+	local requested_base
+
+	while [[ $# -gt 0 ]]; do
+		case "$1" in
+		--marks)
+			if [[ $# -lt 2 || "$have_marks" -eq 1 || -z "$2" ]]; then usage; exit 2; fi
+			marks_path="$2"
+			have_marks=1
+			shift 2
+			;;
+		--name)
+			if [[ $# -lt 2 || "$have_name" -eq 1 ]]; then usage; exit 2; fi
+			requested_name="$2"
+			have_name=1
+			shift 2
+			;;
+		--no-clipboard)
+			no_clipboard=1
+			shift
+			;;
+		--no-notify)
+			no_notify=1
+			shift
+			;;
+		*)
+			usage
+			exit 2
+			;;
+		esac
+	done
+
+	if [[ "$have_name" -eq 1 && ! "$requested_name" =~ ^[0-9]{8}_[0-9]{6}[A-Za-z0-9_]*$ ]]; then
+		usage
+		exit 2
+	fi
+
+	prepare_screenshot_dirs
+	staging_dir="${screenshot_dir}/.staging"
+	if [[ "$staged_input" == */* ]]; then
+		staged_parent="${staged_input%/*}"
+		staged_name="${staged_input##*/}"
+	else
+		staged_parent="."
+		staged_name="$staged_input"
+	fi
+	if [[ ! -d "$staging_dir" ]]; then
+		stage_path_error
+	fi
+	staging_dir="$(cd "$staging_dir" && pwd -P)"
+	if [[ ! -d "$staged_parent" ]]; then
+		stage_path_error
+	fi
+	staged_parent="$(cd "$staged_parent" && pwd -P)"
+	if [[ "$staged_parent" != "$staging_dir" || "$staged_name" != *.png ]]; then
+		stage_path_error
+	fi
+	staged_path="${staging_dir}/${staged_name}"
+	if [[ ! -f "$staged_path" || -L "$staged_path" || ! -s "$staged_path" ]]; then
+		stage_path_error
+	fi
+
+	if [[ -n "$marks_path" ]]; then
+		spec_path="$marks_path"
+		render_path="${staging_dir}/${staged_name%.png}.render.png"
+		rm -f "$render_path"
+		if ! "$MACSCROT_RENDER_BIN" "$staged_path" "$spec_path" "$render_path"; then
+			rm -f "$render_path"
+			echo "macscrot: annotation render failed; nothing uploaded; kept ${staged_path}" >&2
+			exit 3
+		fi
+		if [[ ! -s "$render_path" ]]; then
+			rm -f "$render_path"
+			echo "macscrot: annotation render failed; nothing uploaded; kept ${staged_path}" >&2
+			exit 3
+		fi
+		if ! marks_count="$("$JQ_BIN" -r '.counts.marks | numbers' "$spec_path" 2>/dev/null)" || [[ ! "$marks_count" =~ ^[0-9]+$ ]] || ! redactions_count="$("$JQ_BIN" -r '.counts.redactions | numbers' "$spec_path" 2>/dev/null)" || [[ ! "$redactions_count" =~ ^[0-9]+$ ]]; then
+			rm -f "$render_path"
+			echo "macscrot: could not read annotation counts; nothing uploaded; kept ${staged_path}" >&2
+			exit 3
+		fi
+		upload_source="$render_path"
+		if [[ "$marks_count" -gt 0 ]]; then
+			if [[ "$marks_count" -eq 1 ]]; then marks_phrase="1 mark"; else marks_phrase="${marks_count} marks"; fi
+		fi
+		if [[ "$redactions_count" -gt 0 ]]; then
+			if [[ "$redactions_count" -eq 1 ]]; then redactions_phrase="1 redaction"; else redactions_phrase="${redactions_count} redactions"; fi
+		fi
+		if [[ -n "$marks_phrase" && -n "$redactions_phrase" ]]; then
+			notification_suffix=" · ${marks_phrase} · ${redactions_phrase}"
+		elif [[ -n "$marks_phrase" ]]; then
+			notification_suffix=" · ${marks_phrase}"
+		elif [[ -n "$redactions_phrase" ]]; then
+			notification_suffix=" · ${redactions_phrase}"
+		fi
+	else
+		upload_source="$staged_path"
+	fi
+
+	if [[ "$have_name" -eq 1 ]]; then
+		requested_base="$requested_name"
+	else
+		requested_base="$(date +"%Y%m%d_%H%M%S")"
+	fi
+	name_base="${requested_base}"
+	suffix=1
+	local_path=""
+	while [[ "$suffix" -le 99 ]]; do
+		if [[ "$suffix" -eq 1 ]]; then
+			candidate="${screenshot_dir}/${name_base}.png"
+		else
+			candidate="${screenshot_dir}/${name_base}_${suffix}.png"
+		fi
+		if ln "$upload_source" "$candidate" 2>/dev/null; then
+			local_path="$candidate"
+			basename="${candidate##*/}"
+			break
+		fi
+		suffix=$((suffix + 1))
+	done
+	if [[ -z "$local_path" ]]; then
+		rm -f "$render_path"
+		echo "macscrot: could not claim a unique screenshot name" >&2
+		exit 1
+	fi
+
+	remote_dir="tmp/screenshots"
+	remote_path="${remote_dir}/${basename}"
+	upload_path="$local_path"
+	upload_mode="atomic"
+	if ! finish_uploads "$((1 - no_clipboard))" "$((1 - no_notify))" "$notification_suffix"; then
+		# Keep the local final PNG as the durable copy, but discard staging now
+		# that the local publish has succeeded.
+		rm -f "$staged_path" "$spec_path" "$render_path"
+		exit 1
+	fi
+	rm -f "$staged_path" "$spec_path" "$render_path"
+}
+
+plain_capture() {
+	local capture_region="${1:-}"
+	if [[ $# -gt 1 ]]; then
+		usage
+		exit 2
+	fi
+	if [[ -n "$capture_region" ]] && ! valid_region "$capture_region"; then
+		echo "macscrot: invalid region '${capture_region}' (expected x,y,w,h)" >&2
+		usage
+		exit 2
+	fi
+
+	prepare_screenshot_dirs
+	basename="$(date +"%Y%m%d_%H%M%S").png"
+	local_path="${screenshot_dir}/${basename}"
+	remote_dir="tmp/screenshots"
+	remote_path="${remote_dir}/${basename}"
+	upload_path="$local_path"
+	upload_mode="plain"
+	if [[ -n "$capture_region" ]]; then
+		"$SCREENCAPTURE_BIN" -R "$capture_region" -t png "$local_path" || true
+	else
+		"$SCREENCAPTURE_BIN" -i -t png "$local_path" || true
+	fi
+	if [[ ! -s "$local_path" ]]; then
+		rm -f "$local_path"
+		echo "macscrot: capture cancelled or empty, nothing uploaded" >&2
+		exit 1
+	fi
+	finish_uploads 1 1
 }
 
 screenshot_dir="$HOME/tmp/screenshots"
-remote_dir="tmp/screenshots"
-
-mkdir -p "$screenshot_dir"
-
-timestamp="$(date +"%Y%m%d_%H%M%S")"
-basename="${timestamp}.png"
-local_path="${screenshot_dir}/${basename}"
-remote_path="${remote_dir}/${basename}"
-
-capture_region="${1:-}"
-if [[ $# -gt 1 ]]; then
-	echo "usage: macscrot [x,y,w,h]" >&2
-	exit 2
-fi
-if [[ -n "$capture_region" && ! "$capture_region" =~ ^-?[0-9]+,-?[0-9]+,[0-9]+,[0-9]+$ ]]; then
-	echo "macscrot: invalid region '${capture_region}' (expected x,y,w,h)" >&2
-	exit 2
-fi
-
-# macOS native capture. Without a region, keep the original interactive
-# crosshair behavior. With a region, capture the exact rectangle preselected by
-# Hammerspoon. screencapture exits 0 even when the user cancels interactive
-# capture, so we also check for an empty/missing output file below. Tolerate a
-# nonzero exit so the cleanup-and-fail path runs regardless under `set -e`.
-if [[ -n "$capture_region" ]]; then
-	"$SCREENCAPTURE_BIN" -R "$capture_region" -t png "$local_path" || true
+if [[ "${1:-}" == "--stage" ]]; then
+	shift
+	stage_capture "$@"
+elif [[ "${1:-}" == "--ship" ]]; then
+	shift
+	ship_capture "$@"
 else
-	"$SCREENCAPTURE_BIN" -i -t png "$local_path" || true
-fi
-
-if [[ ! -s "$local_path" ]]; then
-	# Cancelled selection, or capture produced nothing — clean up the stub.
-	rm -f "$local_path"
-	echo "macscrot: capture cancelled or empty, nothing uploaded" >&2
-	exit 1
-fi
-
-apollo_status=0
-athena_status=0
-upload_to_host apollo &
-apollo_pid=$!
-upload_to_host athena &
-athena_pid=$!
-wait "$apollo_pid" || apollo_status=$?
-wait "$athena_pid" || athena_status=$?
-
-ok_hosts=()
-fail_hosts=()
-if [[ "$apollo_status" -eq 0 ]]; then
-	ok_hosts+=(apollo)
-else
-	fail_hosts+=(apollo)
-	echo "macscrot: warning: upload to apollo failed (exit ${apollo_status})" >&2
-fi
-if [[ "$athena_status" -eq 0 ]]; then
-	ok_hosts+=(athena)
-else
-	fail_hosts+=(athena)
-	echo "macscrot: warning: upload to athena failed (exit ${athena_status})" >&2
-fi
-
-if [[ ${#ok_hosts[@]} -eq 0 ]]; then
-	echo "macscrot: upload failed on apollo and athena" >&2
-	exit 1
-fi
-
-clipboard_path="~/tmp/screenshots/${basename}"
-
-clipboard_ok=1
-if ! copy_to_clipboard "$clipboard_path"; then
-	clipboard_ok=0
-	echo "macscrot: warning: could not copy path to clipboard" >&2
-fi
-
-subtitle=""
-case "${ok_hosts[*]}" in
-"apollo athena")
-	subtitle="Apollo + Athena"
-	;;
-apollo)
-	subtitle="Apollo"
-	;;
-athena)
-	subtitle="Athena"
-	;;
-esac
-
-if [[ "$clipboard_ok" -eq 1 ]]; then
-	notification_message="Path copied: ${clipboard_path}"
-else
-	notification_message="Upload succeeded; clipboard copy failed"
-fi
-if [[ ${#fail_hosts[@]} -gt 0 ]]; then
-	notification_message="${notification_message}; ${fail_hosts[*]} failed"
-fi
-
-if ! notify_upload_finished "$subtitle" "$notification_message"; then
-	echo "macscrot: warning: could not show notification" >&2
-fi
-
-echo "local:  ${local_path}"
-for host in "${ok_hosts[@]}"; do
-	echo "${host}: ~/${remote_path}"
-done
-if [[ "$clipboard_ok" -eq 1 ]]; then
-	echo "clipboard: ${clipboard_path}"
+	plain_capture "$@"
 fi
