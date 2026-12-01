@@ -273,8 +273,10 @@ plugins:
 
 # Period stats strips chart the 5 biggest root parents; the rest fold into
 # "N more". Current bob ignores unknown `stats:` keys, so this is safe before
-# the next bob release.
+# the next bob release. Unknown overview ids warn and are skipped, so Gap Time
+# tiles can opt in before every machine has the new catalog.
 stats:
+  overview: [worked, gaps, coverage, done]
   period_strip:
     top_roots: 5
 
