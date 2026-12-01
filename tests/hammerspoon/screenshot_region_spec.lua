@@ -169,6 +169,7 @@ local function make_hs(env)
 			escape = 53,
 			["return"] = 36,
 			padenter = 76,
+			a = 0,
 			m = 46,
 			f = 3,
 			w = 13,
@@ -1071,5 +1072,193 @@ describe("screenshot region picker opts", function()
 		assert.equals(0.08, env.doAfterCalls[1].delay)
 		assert.equals(0, env.settingsWrites)
 		assert.same({}, env.cancelReasons)
+	end)
+end)
+
+describe("picker annotate hand-off", function()
+	local active = nil
+	local ANNOTATE_HINT =
+		"Drag: new box · ⌘-drag: move · Corners: resize · F: full screen · W: window\nEnter: capture · ⌘Enter: capture + save default · A or ⇧Enter: annotate · Esc: cancel"
+	local DIM_COLOR = { white = 0, alpha = 0.56 }
+
+	after_each(function()
+		if active then
+			active.restore()
+			active = nil
+		end
+	end)
+
+	local function openAnnotate(options, annotateImpl)
+		options = options or {}
+		local calls = {}
+		local box = {}
+		local opts = {}
+		for name, value in pairs(options.opts or {}) do
+			opts[name] = value
+		end
+		opts.onAnnotate = function(region, handoff)
+			table.insert(calls, {
+				region = copy_rect(region),
+				handoff = handoff,
+				tapStopped = box.env.tap.stopped,
+			})
+			if annotateImpl then
+				return annotateImpl(region, handoff)
+			end
+			return true
+		end
+		options.opts = opts
+		active = setup(options)
+		box.env = active
+		active.annotateCalls = calls
+		return active
+	end
+
+	it("a hands a dim-only backdrop to onAnnotate in the same turn", function()
+		local env = openAnnotate()
+		key(env, "a")
+		assert.equals(1, #env.annotateCalls)
+		local call = env.annotateCalls[1]
+		assert_region(call.region, 100, 100, 600, 400)
+		assert.is_false(call.handoff.saveDefault)
+		assert.is_true(call.tapStopped)
+		assert.is_true(env.tap.stopped)
+		assert.is_false(env.canvas.hidden)
+		assert.is_false(env.canvas.deleted)
+		assert.equals(0, #env.confirmed)
+		assert.is_true(call.handoff.backdrop == env.canvas)
+		assert.same({ x = 0, y = 0, w = 1000, h = 800 }, call.handoff.screenFrame)
+		assert.equals(0.08, call.handoff.captureDelay)
+		local rendered = env.canvas.replaceCalls
+		local last = rendered[#rendered]
+		assert.equals(4, #last)
+		for _, element in ipairs(last) do
+			assert.equals("rectangle", element.type)
+			assert.equals("fill", element.action)
+			assert.same(DIM_COLOR, element.fillColor)
+		end
+		local first = rendered[1]
+		assert.same({ first[1], first[2], first[3], first[4] }, last)
+	end)
+
+	it("shift-return, shift-cmd-return, and shift-padenter annotate with the right saveDefault", function()
+		local env = openAnnotate()
+		key(env, "return", { shift = true })
+		assert.equals(1, #env.annotateCalls)
+		assert.is_false(env.annotateCalls[1].handoff.saveDefault)
+		assert.equals(0, env.settingsWrites)
+		env.repick()
+		key(env, "return", { cmd = true, shift = true })
+		assert.equals(2, #env.annotateCalls)
+		assert.is_true(env.annotateCalls[2].handoff.saveDefault)
+		assert.equals(1, env.settingsWrites)
+		assert_region(env.settings[SETTINGS_KEY], 100, 100, 600, 400)
+		env.repick()
+		key(env, "padenter", { shift = true })
+		assert.equals(3, #env.annotateCalls)
+		assert.is_false(env.annotateCalls[3].handoff.saveDefault)
+		assert.equals(1, env.settingsWrites)
+		env.repick()
+		key(env, "padenter", { cmd = true, shift = true })
+		assert.equals(4, #env.annotateCalls)
+		assert.is_true(env.annotateCalls[4].handoff.saveDefault)
+		assert.equals(2, env.settingsWrites)
+	end)
+
+	it("an erroring onAnnotate deletes the backdrop and posts a failure", function()
+		local env = openAnnotate({}, function()
+			error("boom")
+		end)
+		key(env, "a")
+		assert.equals(1, #env.annotateCalls)
+		assert.is_true(env.canvas.deleted)
+		assert.same({ { "Screenshot failed", "", "Could not start annotation" } }, env.notifications)
+		assert.equals(0, #env.confirmed)
+	end)
+
+	it("a false-returning onAnnotate deletes the backdrop under the custom title", function()
+		local env = openAnnotate({ opts = { failureTitle = "Annotate failed" } }, function()
+			return false
+		end)
+		key(env, "return", { shift = true })
+		assert.equals(1, #env.annotateCalls)
+		assert.is_true(env.canvas.deleted)
+		assert.same({ { "Annotate failed", "", "Could not start annotation" } }, env.notifications)
+		assert.equals(0, #env.confirmed)
+	end)
+
+	it("mid-drag annotate triggers are ignored", function()
+		local env = openAnnotate()
+		press(env, 200, 200)
+		drag(env, 350, 280)
+		key(env, "a")
+		assert.equals(0, #env.annotateCalls)
+		assert_picker_open(env)
+		key(env, "return", { shift = true })
+		assert.equals(0, #env.annotateCalls)
+		assert_picker_open(env)
+		release(env, 350, 280)
+		key(env, "a")
+		assert.equals(1, #env.annotateCalls)
+		assert_region(env.annotateCalls[1].region, 200, 200, 150, 80)
+	end)
+
+	it("a too-small region cancels instead of annotating", function()
+		local env = openAnnotate({ frame = { x = 0, y = 0, w = 8, h = 8 }, saved = false })
+		key(env, "f")
+		assert_region(rendered_region(env), 0, 0, 8, 8)
+		key(env, "a")
+		assert.equals(0, #env.annotateCalls)
+		assert.equals(0, #env.confirmed)
+		assert.is_true(env.tap.stopped)
+		assert.is_true(env.canvas.deleted)
+	end)
+
+	it("onKey runs first and can consume a", function()
+		local seen = {}
+		local env = openAnnotate({
+			opts = {
+				onKey = function(event, _ctx)
+					table.insert(seen, event:getKeyCode())
+					return true
+				end,
+			},
+		})
+		key(env, "a")
+		assert.same({ _G.hs.keycodes.map.a }, seen)
+		assert.equals(0, #env.annotateCalls)
+		assert_picker_open(env)
+		assert.equals(0, #env.confirmed)
+	end)
+
+	it("without onAnnotate shift-return captures, a is swallowed, and the hint is unchanged", function()
+		active = setup({})
+		local env = active
+		key(env, "return", { shift = true })
+		assert_region(env.confirmed[1], 100, 100, 600, 400)
+		assert.equals(0, env.settingsWrites)
+		env.repick()
+		key(env, "a")
+		assert.is_false(env.tap.stopped)
+		assert.is_false(env.canvas.deleted)
+		assert.equals(1, #env.confirmed)
+		assert.equals(HINT_TEXT, hint_text(env))
+	end)
+
+	it("with onAnnotate and no hint override the hint names the annotate keys", function()
+		local env = openAnnotate()
+		assert.equals(ANNOTATE_HINT, hint_text(env))
+	end)
+
+	it("an explicit hint override still wins with onAnnotate", function()
+		local env = openAnnotate({ opts = { hint = "custom\nhint" } })
+		assert.equals("custom\nhint", hint_text(env))
+	end)
+
+	it("key repeat cannot fire onAnnotate twice", function()
+		local env = openAnnotate()
+		key(env, "a")
+		key(env, "a")
+		assert.equals(1, #env.annotateCalls)
 	end)
 end)

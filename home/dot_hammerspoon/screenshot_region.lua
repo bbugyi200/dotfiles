@@ -12,6 +12,8 @@ local HINT_WIDTH = 420
 local HINT_HEIGHT = 42
 local HINT_TEXT =
 	"Drag: new box · ⌘-drag: move · Corners: resize · F: full screen · W: window\nEnter: capture · ⌘Enter: capture + save default · Esc: cancel"
+local ANNOTATE_HINT_TEXT =
+	"Drag: new box · ⌘-drag: move · Corners: resize · F: full screen · W: window\nEnter: capture · ⌘Enter: capture + save default · A or ⇧Enter: annotate · Esc: cancel"
 
 local activeSession = nil
 local unpackTable = table.unpack or unpack
@@ -294,6 +296,21 @@ local function rectangle(frame, color)
 	}
 end
 
+local function dimElements(region, screenFrame)
+	local rect = toLocal(region, screenFrame)
+	local right = rect.x + rect.w
+	local bottom = rect.y + rect.h
+	return {
+		rectangle(localFrame({ x = 0, y = 0, w = screenFrame.w, h = rect.y }, screenFrame), dimColor),
+		rectangle(localFrame({ x = 0, y = rect.y, w = rect.x, h = rect.h }, screenFrame), dimColor),
+		rectangle(localFrame({ x = right, y = rect.y, w = screenFrame.w - right, h = rect.h }, screenFrame), dimColor),
+		rectangle(
+			localFrame({ x = 0, y = bottom, w = screenFrame.w, h = screenFrame.h - bottom }, screenFrame),
+			dimColor
+		),
+	}
+end
+
 local function buildElements(region, screenFrame, style)
 	style = style or {}
 	local accent = style.accent or blue
@@ -311,6 +328,7 @@ local function buildElements(region, screenFrame, style)
 	local rect = toLocal(region, screenFrame)
 	local right = rect.x + rect.w
 	local bottom = rect.y + rect.h
+	local dim = dimElements(region, screenFrame)
 	local labelFrame = floatingFrame(screenFrame, rect.x, rect.y - 32, labelWidth, labelHeight)
 	if rect.y < 40 then
 		labelFrame = floatingFrame(screenFrame, rect.x, bottom + 8, labelWidth, labelHeight)
@@ -332,13 +350,10 @@ local function buildElements(region, screenFrame, style)
 	end
 
 	local elements = {
-		rectangle(localFrame({ x = 0, y = 0, w = screenFrame.w, h = rect.y }, screenFrame), dimColor),
-		rectangle(localFrame({ x = 0, y = rect.y, w = rect.x, h = rect.h }, screenFrame), dimColor),
-		rectangle(localFrame({ x = right, y = rect.y, w = screenFrame.w - right, h = rect.h }, screenFrame), dimColor),
-		rectangle(
-			localFrame({ x = 0, y = bottom, w = screenFrame.w, h = screenFrame.h - bottom }, screenFrame),
-			dimColor
-		),
+		dim[1],
+		dim[2],
+		dim[3],
+		dim[4],
 		{
 			type = "rectangle",
 			action = "stroke",
@@ -502,6 +517,10 @@ function M.pick(onConfirm, opts)
 	local failureTitle = opts.failureTitle or "Screenshot failed"
 	local onCancel = opts.onCancel
 	local onKey = opts.onKey
+	local onAnnotate = nil
+	if type(opts.onAnnotate) == "function" then
+		onAnnotate = opts.onAnnotate
+	end
 	local callerState
 	if type(opts.state) == "table" then
 		callerState = opts.state
@@ -527,7 +546,11 @@ function M.pick(onConfirm, opts)
 
 	local function redraw()
 		local badge = resolveText(opts.badge, callerState, nil)
-		local hint = callerState.windowHint or resolveText(opts.hint, callerState, HINT_TEXT)
+		local defaultHint = HINT_TEXT
+		if onAnnotate and opts.hint == nil then
+			defaultHint = ANNOTATE_HINT_TEXT
+		end
+		local hint = callerState.windowHint or resolveText(opts.hint, callerState, defaultHint)
 		local elements = buildElements(region, screenFrame, {
 			accent = opts.accent,
 			badge = badge,
@@ -539,7 +562,7 @@ function M.pick(onConfirm, opts)
 		canvas:replaceElements(unpackTable(elements))
 	end
 
-	local function cleanup()
+	local function stopInput()
 		if feedbackTimer then
 			feedbackTimer:stop()
 			feedbackTimer = nil
@@ -548,6 +571,10 @@ function M.pick(onConfirm, opts)
 			tap:stop()
 			tap = nil
 		end
+	end
+
+	local function cleanup()
+		stopInput()
 		if canvas then
 			canvas:hide(0)
 			canvas:delete()
@@ -582,6 +609,38 @@ function M.pick(onConfirm, opts)
 		end
 	end
 
+	local function finishAnnotate(saveDefault)
+		if finished then
+			return
+		end
+		if region.w < MIN_SIZE or region.h < MIN_SIZE then
+			finish(false)
+			return
+		end
+		finished = true
+
+		local finalRegion = roundedRect(clampRegionToFrame(region, screenFrame))
+		if saveDefault then
+			hs.settings.set(settingsKey, finalRegion)
+		end
+		canvas:replaceElements(unpackTable(dimElements(finalRegion, screenFrame)))
+		stopInput()
+		local backdrop = canvas
+		canvas = nil
+		activeSession = nil
+		local ok, result = pcall(onAnnotate, finalRegion, {
+			backdrop = backdrop,
+			screenFrame = copyRect(screenFrame),
+			saveDefault = saveDefault,
+			captureDelay = captureDelay,
+		})
+		if not ok or result == false then
+			backdrop:hide(0)
+			backdrop:delete()
+			MacNotify.post(failureTitle, "", "Could not start annotation")
+		end
+	end
+
 	ctx = {
 		state = callerState,
 		region = function()
@@ -596,6 +655,15 @@ function M.pick(onConfirm, opts)
 				return
 			end
 			finish(region.w >= MIN_SIZE and region.h >= MIN_SIZE, saveDefault == true)
+		end,
+		annotate = function(saveDefault)
+			if drag then
+				return
+			end
+			if not onAnnotate then
+				return
+			end
+			finishAnnotate(saveDefault == true)
 		end,
 	}
 
@@ -699,6 +767,25 @@ function M.pick(onConfirm, opts)
 					end
 				end
 				local code = event:getKeyCode()
+				if onAnnotate then
+					if plainKey and keyIs(event, "a") then
+						if drag then
+							return true
+						end
+						finishAnnotate(false)
+						return true
+					end
+					if code == hs.keycodes.map["return"] or code == hs.keycodes.map.padenter then
+						local annotateFlags = event:getFlags() or {}
+						if annotateFlags.shift == true and not annotateFlags.ctrl and not annotateFlags.alt then
+							if drag then
+								return true
+							end
+							finishAnnotate(annotateFlags.cmd == true)
+							return true
+						end
+					end
+				end
 				if code == hs.keycodes.map.escape then
 					finish(false, nil, "esc")
 					return true
