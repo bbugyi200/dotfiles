@@ -2,6 +2,7 @@ local HighlightsTabKeys = require("highlights_tab_keys")
 local PingIndicator = require("ping_indicator")
 local PomodoroCountdown = require("pomodoro_countdown")
 local ScreenRecorder = require("screen_recorder")
+local ScreenshotMarks = require("screenshot_marks")
 local ScreenshotRegion = require("screenshot_region")
 local MacNotify = require("mac_notify")
 
@@ -43,12 +44,20 @@ ScreenRecorder.captureStill = runMacscrot
 
 -- Capture a selected screen region and upload it to Apollo and Athena via ~/bin/macscrot.
 -- The selector preloads the saved default rectangle. ⌘Enter saves a new default;
--- plain Enter captures without changing it. Then macscrot owns capture, upload,
--- clipboard, and success notification behavior.
+-- plain Enter captures without changing it. A or ⇧Enter freezes the region for
+-- annotation instead (ScreenshotMarks owns the session from there). Then macscrot
+-- owns capture, upload, clipboard, and success notification behavior. While an
+-- annotation session is active the chord is ignored so taps never stack.
 hs.hotkey.bind({ "ctrl", "alt", "shift" }, "s", nil, function()
+	if ScreenshotMarks.active() then
+		return
+	end
 	ScreenshotRegion.pick(function(region)
 		runMacscrot(region)
 	end, {
+		onAnnotate = function(region, handoff)
+			return ScreenshotMarks.start(region, handoff)
+		end,
 		onKey = function(event, ctx)
 			if ScreenRecorder.isChordEvent(event) then
 				local region = ctx.region()

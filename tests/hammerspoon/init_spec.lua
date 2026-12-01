@@ -497,6 +497,7 @@ local function setup_hammerspoon_init_environment(options)
 		previous_ping_module = package.loaded.ping_indicator,
 		previous_highlights_module = package.loaded.highlights_tab_keys,
 		previous_screen_recorder_module = package.loaded.screen_recorder,
+		previous_screenshot_marks_module = package.loaded.screenshot_marks,
 		previous_mac_notify_module = package.loaded.mac_notify,
 		hotkeys = {},
 		ping_start_calls = {},
@@ -505,6 +506,8 @@ local function setup_hammerspoon_init_environment(options)
 		screen_recorder_chord_calls = {},
 		screen_recorder_region_calls = {},
 		screenshot_pick_options = {},
+		screenshot_marks_active = options.screenshot_marks_active == true,
+		screenshot_marks_start_calls = {},
 		tasks = {},
 		theme_tasks = {},
 		timers = {},
@@ -565,6 +568,15 @@ local function setup_hammerspoon_init_environment(options)
 			end
 		end,
 	}
+	package.loaded.screenshot_marks = {
+		active = function()
+			return env.screenshot_marks_active
+		end,
+		start = function(region, handoff)
+			table.insert(env.screenshot_marks_start_calls, { region = region, handoff = handoff })
+			return true
+		end,
+	}
 	package.loaded.screen_recorder = {
 		CHORD = { mods = { "ctrl", "alt", "shift" }, key = "v" },
 		isChordEvent = function(event)
@@ -597,6 +609,7 @@ local function setup_hammerspoon_init_environment(options)
 		package.loaded.ping_indicator = env.previous_ping_module
 		package.loaded.highlights_tab_keys = env.previous_highlights_module
 		package.loaded.screen_recorder = env.previous_screen_recorder_module
+		package.loaded.screenshot_marks = env.previous_screenshot_marks_module
 		package.loaded.mac_notify = env.previous_mac_notify_module
 	end
 
@@ -820,6 +833,26 @@ describe("Hammerspoon init", function()
 		}))
 		assert.is_true(cancelled)
 		assert.same(region, env.screen_recorder_region_calls[1])
+	end)
+
+	it("hands annotation off to the marks session", function()
+		local ok, error_message, env = load_init_with()
+		assert.is_true(ok, error_message)
+		env.hotkeys[2].fn()
+		local opts = env.screenshot_pick_options[1]
+		assert.is_function(opts.onAnnotate)
+		local region = { x = 30, y = 40, w = 250, h = 180 }
+		local handoff = { backdrop = "backdrop" }
+		assert.is_true(opts.onAnnotate(region, handoff))
+		assert.same({ { region = region, handoff = handoff } }, env.screenshot_marks_start_calls)
+	end)
+
+	it("ignores the screenshot chord while an annotation session is active", function()
+		local ok, error_message, env = load_init_with({ screenshot_marks_active = true })
+		assert.is_true(ok, error_message)
+		env.hotkeys[2].fn()
+		assert.equals(0, #env.screenshot_pick_options)
+		assert.equals(0, #env.screenshot_marks_start_calls)
 	end)
 
 	it("logs a throwing Highlights start and still installs the Pomodoro runtime", function()

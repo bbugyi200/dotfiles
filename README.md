@@ -69,6 +69,68 @@ the hook's hash list: `tests/bash/hammerspoon_restart_hook_test.sh` fails until 
 targeted `chezmoi apply ~/.hammerspoon` does not run scripts, so use Hammerspoon's
 menu-bar **Reload Config** or run a full apply instead.
 
+## Region screenshots
+
+Press **⌃⌥⇧S** to capture a selected screen region. The picker preloads the saved
+default rectangle. Plain **⏎** captures it; **⌘⏎** also saves it as the default. **A**
+or **⇧⏎** freezes the region in place and switches to annotation mode instead; **⇧⌘⏎**
+annotates and also saves the default. The recording picker has no annotate mode: there
+**⇧⏎** captures like **⏎** and **A** stays swallowed.
+
+Picker keys:
+
+| Key  | Action                                            |
+| ---- | ------------------------------------------------- |
+| ⏎    | Capture                                           |
+| ⌘⏎   | Capture and save this rectangle as the default    |
+| A    | Freeze and annotate                               |
+| ⇧⏎   | Freeze and annotate                               |
+| ⇧⌘⏎  | Freeze, annotate, and save as the default         |
+| Esc  | Cancel                                            |
+| ⌃⌥⇧V | Cancel and start a recording of that exact region |
+
+In annotation mode, the region becomes a frozen image of itself and a thin white
+hairline plus the annotate pill fade in. Drag to draw a red box with a white halo around
+the thing that matters; the box sits just outside the dragged rectangle so it never
+covers what it points at. A click without a drag drops a small red ring around a tiny
+target. **⌥**-drag lays a solid redaction bar over a secret. Once a second box or ring
+appears, every mark gets an auto-numbered badge so the prompt can say "2 is the stale
+value". Redaction is opaque by design: there is no blur or pixelate mode because both
+stay partially recoverable.
+
+Annotate-mode keys:
+
+| Input              | Action                                                     |
+| ------------------ | ---------------------------------------------------------- |
+| Drag (≥ 6 pt)      | Red box                                                    |
+| Click              | Pin: a red ring centred on the click point                 |
+| ⌥-drag             | Solid redaction bar (an ⌥-click with no area does nothing) |
+| ⌘Z or ⌫ / ⇧⌘Z      | Undo the last mark (badges renumber) / redo                |
+| ⏎                  | Send (ships the frozen capture unchanged with zero marks)  |
+| Esc                | Cancel with no marks; with marks, arms a 2 s guard instead |
+| Press/drag outside | Ignored, and drags that leave the region are clamped to it |
+| Anything else      | Swallowed, including ⌃⌥⇧S and ⌃⌥⇧V (no re-entry)           |
+
+**⏎** closes the overlay at once and the marks are baked offline into the
+full-resolution PNG, which gets a fresh timestamped name and ships through the same
+apollo/athena/clipboard path as a plain capture. The success notification gains a counts
+suffix, for example
+`Path copied: ~/tmp/screenshots/20261201_153012.png · 2 marks · 1 redaction`.
+
+Files and staging: annotation captures stage privately under
+`~/tmp/screenshots/.staging/` (mode 0700) and the public name is claimed at ship time,
+so drafts stay invisible and published bytes are never replaced. Files older than 24 h
+are swept on the next staging run.
+
+Fail-closed behavior: any render, validation, or verification doubt means nothing is
+uploaded and the clipboard is untouched; the staged capture and its spec are kept for 24
+h and the notification says so. To retry by hand, ship the kept pair explicitly:
+
+```sh
+macscrot --ship ~/tmp/screenshots/.staging/ID.png \
+  --marks ~/tmp/screenshots/.staging/ID.marks.json
+```
+
 ## Region screen recording
 
 Press **⌃⌥⇧V** to record a selected screen region. The selector is the same drag /
