@@ -1,7 +1,7 @@
 -- Pure annotation marks model for the screenshot annotate flow.
 -- This module intentionally has no Hammerspoon dependencies or side effects.
 -- All coordinates are region-local points with the origin at the region top-left,
--- unless a function documents another space (pillPlacement uses screen-local points).
+-- unless a function documents another space. pillPlacement is space-agnostic.
 local M = {}
 
 M.STYLE = {
@@ -775,10 +775,13 @@ local function rects_intersect(a, b)
 	return a.x < b.x + b.w and b.x < a.x + a.w and a.y < b.y + b.h and b.y < a.y + a.h
 end
 
--- Pill placement. All frames share one space (screen-local points): region is
--- the frozen region, screen the screen frame, pill the pill size, pointer the
--- pointer position (optional), gesture the live-gesture rectangle in the same
--- space (optional), previous the previous side for dodge hysteresis.
+-- Pill placement is space-agnostic: region, screen, pointer, and gesture must
+-- share one coordinate space, and the returned frame is in that space. The
+-- runtime passes global desktop points and translates the result into
+-- chrome-canvas-local points when painting. region is the frozen region, screen
+-- the screen frame, pill the pill size, pointer the pointer position
+-- (optional), gesture the live-gesture rectangle in the same space (optional),
+-- previous the previous side for dodge hysteresis.
 -- Returns { frame, alpha, side } with side one of
 -- "below" | "above" | "inside-bottom" | "inside-top".
 function M.pillPlacement(opts)

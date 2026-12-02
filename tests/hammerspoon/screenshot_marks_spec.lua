@@ -4,6 +4,8 @@ local Lua54Format = dofile("tests/hammerspoon/support/lua54_format.lua")
 
 local REGION = { x = 100, y = 100, w = 400, h = 300 }
 local SCREEN = { x = 0, y = 0, w = 1440, h = 900 }
+-- MacBook measured hs.screen:frame(): 1440×900 display under a 30 pt menu bar.
+local MAC_SCREEN = { x = 0, y = 30, w = 1440, h = 870 }
 
 local function copy_rect(rect)
 	return { x = rect.x, y = rect.y, w = rect.w, h = rect.h }
@@ -251,7 +253,7 @@ local function setup(options)
 	function env.start_session(startOpts)
 		startOpts = startOpts or {}
 		local region = copy_rect(startOpts.region or REGION)
-		local screen = copy_rect(SCREEN)
+		local screen = copy_rect(startOpts.screen or SCREEN)
 		local backdrop = make_canvas(env, screen)
 		local handoff = {
 			backdrop = backdrop,
@@ -355,6 +357,16 @@ end
 
 local function chrome_canvas(env)
 	return env.canvases[3]
+end
+
+local function last_chrome_elements(env)
+	local chrome = chrome_canvas(env)
+	return chrome.replaceCalls[#chrome.replaceCalls]
+end
+
+local function last_pill_and_keys(env)
+	local elements = last_chrome_elements(env)
+	return elements[2].frame, elements[5].frame
 end
 
 local function stage_ok(env, stagedName)
@@ -909,5 +921,54 @@ describe("screenshot marks reduce motion", function()
 		assert.is_false(env.backdrop.deleted)
 		env.fireTimers(0.15)
 		assert.is_true(env.backdrop.deleted)
+	end)
+end)
+
+describe("screenshot marks pill on an offset screen", function()
+	local Model = assert(loadfile(MODEL_PATH))()
+
+	it("keeps a full-screen pill and keys line inside MAC_SCREEN", function()
+		assert.is_true(env.start_session({ region = MAC_SCREEN, screen = MAC_SCREEN }))
+		stage_ok(env)
+		local pill, keys = last_pill_and_keys(env)
+		assert.equals(45, pill.h)
+		assert.equals(809, pill.y)
+		assert.equals(MAC_SCREEN.h - 16, pill.y + pill.h)
+		assert.is_true(pill.x >= 0)
+		assert.is_true(keys.y + keys.h <= MAC_SCREEN.h)
+	end)
+
+	it("places a below pill 8 pt under the region's local bottom", function()
+		local region = { x = 200, y = 400, w = 800, h = 430 }
+		assert.is_true(env.start_session({ region = region, screen = MAC_SCREEN }))
+		stage_ok(env)
+		local pill = last_pill_and_keys(env)
+		assert.equals(808, pill.y)
+		assert.is_true(pill.y + pill.h <= MAC_SCREEN.h)
+		local local_center_x = (region.x - MAC_SCREEN.x) + region.w / 2
+		assert.is_true(math.abs((pill.x + pill.w / 2) - local_center_x) <= 1)
+	end)
+
+	it("translates a secondary-display origin into canvas-local points", function()
+		local screen = { x = 1440, y = -120, w = 1920, h = 1080 }
+		local region = { x = 1640, y = 0, w = 800, h = 500 }
+		assert.is_true(env.start_session({ region = region, screen = screen }))
+		stage_ok(env)
+		local pill = last_pill_and_keys(env)
+		assert.equals(628, pill.y)
+		assert.is_true(math.abs((pill.x + pill.w / 2) - 600) <= 1)
+		assert.is_true(pill.x >= 0)
+		assert.is_true(pill.x + pill.w <= screen.w)
+		assert.is_true(pill.y >= 0)
+		assert.is_true(pill.y + pill.h <= screen.h)
+	end)
+
+	it("dodges in one space when the pointer is over the drawn pill", function()
+		assert.is_true(env.start_session({ region = MAC_SCREEN, screen = MAC_SCREEN }))
+		stage_ok(env)
+		local pill = last_pill_and_keys(env)
+		move(env, pill.x + 10 + MAC_SCREEN.x, pill.y + 10 + MAC_SCREEN.y)
+		local dodged = last_pill_and_keys(env)
+		assert.equals(Model.STYLE.PILL_EDGE, dodged.y)
 	end)
 end)

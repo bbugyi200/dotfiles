@@ -528,6 +528,58 @@ describe("screenshot marks pill placement", function()
 		assert.equals(0.25, over.alpha)
 		assert.equals(1, bottom.alpha)
 	end)
+
+	it("is invariant under a shared origin shift", function()
+		local dx, dy = 1440, 30
+		local function shift_point(pt)
+			if pt == nil then
+				return nil
+			end
+			return { x = pt.x + dx, y = pt.y + dy }
+		end
+		local function shift_rect(rect)
+			return { x = rect.x + dx, y = rect.y + dy, w = rect.w, h = rect.h }
+		end
+		local fixtures = {
+			{
+				region = { x = 100, y = 100, w = 800, h = 400 },
+				screen = screen,
+				pill = pill,
+			},
+			{
+				region = { x = 100, y = 500, w = 800, h = 350 },
+				screen = screen,
+				pill = pill,
+			},
+			{
+				region = { x = 0, y = 0, w = 1440, h = 900 },
+				screen = screen,
+				pill = pill,
+			},
+			(function()
+				local region = { x = 0, y = 0, w = 1440, h = 900 }
+				local bottom = model.pillPlacement({ region = region, screen = screen, pill = pill })
+				return {
+					region = region,
+					screen = screen,
+					pill = pill,
+					pointer = { x = bottom.frame.x + 10, y = bottom.frame.y + 10 },
+				}
+			end)(),
+		}
+		for _, opts in ipairs(fixtures) do
+			local unshifted = model.pillPlacement(opts)
+			local shifted = model.pillPlacement({
+				region = shift_rect(opts.region),
+				screen = shift_rect(opts.screen),
+				pill = opts.pill,
+				pointer = shift_point(opts.pointer),
+			})
+			assert.equals(unshifted.side, shifted.side)
+			assert.equals(unshifted.alpha, shifted.alpha)
+			assert.same(shift_rect(unshifted.frame), shifted.frame)
+		end
+	end)
 end)
 
 describe("screenshot marks spec encoding", function()

@@ -403,9 +403,14 @@ local function paint_chrome(cur, force)
 		previous = cur.lastPillSide,
 	})
 	cur.lastPillSide = placement.side
-	local frame = placement.frame
-	frame.x = math.floor(frame.x + 0.5)
-	frame.y = math.floor(frame.y + 0.5)
+	-- Placement runs in global desktop points (region, pointer, and gesture all do);
+	-- the chrome canvas origin is the screen frame origin, so translate once here.
+	local frame = {
+		x = math.floor(placement.frame.x - cur.screen.x + 0.5),
+		y = math.floor(placement.frame.y - cur.screen.y + 0.5),
+		w = placement.frame.w,
+		h = placement.frame.h,
+	}
 	local key = line1
 		.. "\n"
 		.. status.tone
