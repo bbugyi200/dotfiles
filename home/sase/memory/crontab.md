@@ -18,8 +18,8 @@ flow.
   and never touches lines outside it. `chezmoi update -a` runs sync when the machine's
   block changes, and `cronctl apply` converges any machine from any machine.
 - **Jobs:** every job runs through `~/bin/cronrun`, which derives PATH and the runtime
-  variables, guards overlaps, logs to `~/.local/state/cron/<job>.log`, and mails only
-  failures.
+  variables, guards overlaps, logs to `~/.local/state/cron/<job>.log`, and mails the
+  first failure, a daily reminder, and the recovery.
 
 | Command                                   | Use                                     |
 | ----------------------------------------- | --------------------------------------- |

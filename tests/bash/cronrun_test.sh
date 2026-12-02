@@ -25,6 +25,14 @@ function set_up() {
   RUN_LOG_MAX="1048576"
   RUN_ENV=()
   RUN_STDIN="/dev/null"
+  RUN_MAILTO=""
+  RUN_SENDMAIL=""
+  RUN_MAIL=""
+  RUN_REMIND=""
+  MAIL_FILE="${TEST_TMP}/mail.out"
+  MAIL_ARGS_FILE="${TEST_TMP}/mail.args"
+  : >"${MAIL_FILE}"
+  : >"${MAIL_ARGS_FILE}"
   write_pmset 'printf "%s\n" "Current System Capabilities are: CPU Graphics Audio Network"'
 }
 
@@ -51,6 +59,10 @@ function build_cronrun_cmd() {
     CRONRUN_LOCK_IMPL="${RUN_LOCK_IMPL}"
     CRONRUN_LOG_MAX_BYTES="${RUN_LOG_MAX}"
     CRONRUN_PMSET="${RUN_PMSET}"
+    MAILTO="${RUN_MAILTO}"
+    CRONRUN_SENDMAIL="${RUN_SENDMAIL}"
+    CRONRUN_MAIL="${RUN_MAIL}"
+    CRONRUN_REMIND_SECONDS="${RUN_REMIND}"
     ${RUN_ENV[@]+"${RUN_ENV[@]}"}
     "${BASH}" "${SCRIPT}"
   )
@@ -92,6 +104,28 @@ function status_value() {
   sed -n "s/^$1=//p" "${STATE_DIR}/demo-job.status"
 }
 
+
+function write_sendmail() {
+  RUN_MAILTO="bryan@example.com"
+  RUN_SENDMAIL="${TEST_TMP}/sendmail"
+  {
+    printf '%s\n' '#!/bin/sh'
+    printf 'echo "$@" >>"%s"\n' "${MAIL_ARGS_FILE}"
+    printf 'cat >>"%s"\n' "${MAIL_FILE}"
+    printf "printf '\\n---MAIL-BOUNDARY---\\n' >>\"%s\"\n" "${MAIL_FILE}"
+    printf 'exit %s\n' "$1"
+  } >"${RUN_SENDMAIL}"
+  chmod +x "${RUN_SENDMAIL}"
+}
+
+function mail_count() {
+  grep -c -- "---MAIL-BOUNDARY---" "${MAIL_FILE}" 2>/dev/null || true
+}
+
+function mail_subjects() {
+  grep -- "^Subject: " "${MAIL_FILE}" 2>/dev/null || true
+}
+
 function make_socket() {
   mkdir -p "$(dirname "$1")"
   python3 -c 'import socket, sys; socket.socket(socket.AF_UNIX).bind(sys.argv[1])' "$1"
@@ -110,7 +144,7 @@ function test_success_is_silent_and_writes_the_log_and_status() {
   assert_contains "hello from demo-job" "${log}"
   assert_contains "end demo-job exit=0 duration=" "${log}"
 
-  assert_same "job host pid start end exit" \
+  assert_same "job host pid start end exit fail_streak fail_since notified_at last_ok" \
     "$(cut -d= -f1 "${STATE_DIR}/demo-job.status" | tr '\n' ' ' | sed 's/ $//')"
   assert_same "demo-job" "$(status_value job)"
   assert_same "0" "$(status_value exit)"
@@ -512,4 +546,180 @@ function test_dry_run_prints_the_wake_line() {
   run_cronrun --dry-run demo-job 'true'
   assert_same "0" "${RC}"
   assert_contains "wake: unknown" "$(cat "${OUT_FILE}")"
+}
+
+function test_first_failure_mails_in_fleet_grammar_and_sets_state() {
+  write_sendmail 0
+
+  run_cronrun demo-job 'echo boom >&2; exit 7'
+
+  assert_same "7" "${RC}"
+  assert_empty "$(cat "${OUT_FILE}")"
+  assert_empty "$(cat "${ERR_FILE}")"
+  assert_same "1" "$(mail_count)"
+
+  local mail
+  mail="$(cat "${MAIL_FILE}")"
+  assert_contains "To: bryan@example.com" "${mail}"
+  assert_contains "CronJobFailed" "${mail}"
+  assert_contains "WARNING" "${mail}"
+  assert_contains "References: <fleet." "${mail}"
+  assert_contains "In-Reply-To: <fleet." "${mail}"
+  assert_contains "failed" "${mail}"
+  assert_contains "exit 7" "${mail}"
+  assert_contains "since " "${mail}"
+  assert_contains "Host: " "${mail}"
+  assert_contains "Log: " "${mail}"
+  assert_contains "cronctl run demo-job --machine " "${mail}"
+  assert_contains "boom" "${mail}"
+  assert_contains "Content-Type: text/plain; charset=UTF-8" "${mail}"
+
+  assert_same "1" "$(status_value fail_streak)"
+  assert_not_empty "$(status_value fail_since)"
+  assert_not_empty "$(status_value notified_at)"
+}
+
+function test_second_failure_stays_silent_until_the_reminder_window() {
+  write_sendmail 0
+
+  run_cronrun demo-job 'exit 3'
+  assert_same "1" "$(mail_count)"
+  local first_notified
+  first_notified="$(status_value notified_at)"
+
+  run_cronrun demo-job 'exit 5'
+  assert_same "5" "${RC}"
+  assert_empty "$(cat "${ERR_FILE}")"
+  assert_same "1" "$(mail_count)"
+  assert_same "2" "$(status_value fail_streak)"
+  assert_same "${first_notified}" "$(status_value notified_at)"
+}
+
+function test_reminder_mails_again_after_the_window() {
+  write_sendmail 0
+  RUN_REMIND="3600"
+
+  run_cronrun demo-job 'exit 3'
+  assert_same "1" "$(mail_count)"
+
+  run_cronrun demo-job 'exit 4'
+  assert_same "1" "$(mail_count)"
+
+  RUN_REMIND="0"
+  run_cronrun demo-job 'exit 6'
+  assert_same "6" "${RC}"
+  assert_empty "$(cat "${ERR_FILE}")"
+  assert_same "2" "$(mail_count)"
+  assert_same "3" "$(status_value fail_streak)"
+  assert_contains "still failing" "$(cat "${MAIL_FILE}")"
+  assert_contains "3 failed runs since " "$(cat "${MAIL_FILE}")"
+}
+
+function test_recovery_mails_and_resets_the_state() {
+  write_sendmail 0
+
+  run_cronrun demo-job 'exit 9'
+  assert_same "1" "$(mail_count)"
+  local first_subject
+  first_subject="$(mail_subjects | head -n 1)"
+
+  run_cronrun demo-job 'echo back; exit 0'
+  assert_same "0" "${RC}"
+  assert_empty "$(cat "${ERR_FILE}")"
+  assert_same "2" "$(mail_count)"
+  assert_contains "Recovered" "$(cat "${MAIL_FILE}")"
+  assert_contains "1 failed runs" "$(cat "${MAIL_FILE}")"
+  assert_contains "succeeded after " "$(cat "${MAIL_FILE}")"
+
+  local second_subject
+  second_subject="$(mail_subjects | tail -n 1)"
+  assert_same "${first_subject}" "${second_subject}"
+
+  assert_same "0" "$(status_value fail_streak)"
+  assert_empty "$(status_value fail_since)"
+  assert_not_empty "$(status_value last_ok)"
+}
+
+function test_clean_success_stays_quiet_and_records_last_ok() {
+  write_sendmail 0
+
+  run_cronrun demo-job 'exit 0'
+  assert_same "0" "${RC}"
+  assert_empty "$(cat "${ERR_FILE}")"
+  assert_same "0" "$(mail_count)"
+  assert_same "0" "$(status_value fail_streak)"
+  assert_not_empty "$(status_value last_ok)"
+}
+
+function test_mail_opt_out_falls_back_to_stderr() {
+  write_sendmail 0
+  RUN_MAIL="0"
+
+  run_cronrun demo-job 'echo boom >&2; exit 7'
+
+  assert_same "7" "${RC}"
+  assert_same "0" "$(mail_count)"
+  assert_contains "cronrun: demo-job failed (exit 7) on " "$(cat "${ERR_FILE}")"
+  assert_contains "boom" "$(cat "${ERR_FILE}")"
+  assert_same "1" "$(status_value fail_streak)"
+}
+
+function test_missing_sendmail_falls_back_to_stderr() {
+  RUN_MAILTO="bryan@example.com"
+  RUN_SENDMAIL="${TEST_TMP}/missing-sendmail"
+
+  run_cronrun demo-job 'echo boom >&2; exit 7'
+
+  assert_same "7" "${RC}"
+  assert_contains "cronrun: demo-job failed (exit 7) on " "$(cat "${ERR_FILE}")"
+  assert_contains "boom" "$(cat "${ERR_FILE}")"
+}
+
+function test_failing_sendmail_falls_back_to_stderr() {
+  write_sendmail 1
+
+  run_cronrun demo-job 'echo boom >&2; exit 7'
+
+  assert_same "7" "${RC}"
+  assert_contains "cronrun: demo-job failed (exit 7) on " "$(cat "${ERR_FILE}")"
+  assert_contains "boom" "$(cat "${ERR_FILE}")"
+}
+
+function test_overlap_skip_preserves_the_mail_state() {
+  write_sendmail 0
+  RUN_LOCK_IMPL="mkdir"
+
+  run_cronrun demo-job 'exit 4'
+  assert_same "1" "$(mail_count)"
+  assert_same "1" "$(status_value fail_streak)"
+
+  start_blocking_run
+  run_cronrun demo-job 'exit 9'
+  assert_same "0" "${RC}"
+  assert_empty "$(cat "${ERR_FILE}")"
+  assert_same "1" "$(mail_count)"
+  assert_same "1" "$(status_value fail_streak)"
+  finish_blocking_run
+
+  assert_same "0" "${BG_RC}"
+  assert_same "2" "$(mail_count)"
+  assert_contains "Recovered" "$(cat "${MAIL_FILE}")"
+  assert_same "0" "$(status_value fail_streak)"
+}
+
+function test_dark_wake_skip_preserves_the_mail_state() {
+  write_sendmail 0
+
+  run_cronrun demo-job 'exit 4'
+  assert_same "1" "$(mail_count)"
+  assert_same "1" "$(status_value fail_streak)"
+
+  write_pmset 'printf "%s\n" "Current System Capabilities are: CPU Network"'
+  run_cronrun demo-job 'exit 9'
+
+  assert_same "0" "${RC}"
+  assert_empty "$(cat "${ERR_FILE}")"
+  assert_same "1" "$(mail_count)"
+  assert_same "1" "$(status_value fail_streak)"
+  assert_contains "dark wake" "$(cat "${STATE_DIR}/demo-job.log")"
 }

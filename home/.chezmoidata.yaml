@@ -28,7 +28,12 @@ cron:
   #
   # Cron mail leaves each machine through that machine's own Postfix. Gmail
   # rejects unauthenticated direct delivery (550 5.7.26), so every enrolled
-  # machine needs an authenticated relay:
+  # machine needs an authenticated relay. cronrun sends its own failure mail
+  # in the fleet grammar ([<host> · WARNING] CronJobFailed — <job>) via
+  # sendmail to MAILTO: the first failure, a daily reminder while the job
+  # keeps failing, and the recovery. When sendmail is unavailable it prints
+  # the failure summary and tail to stderr instead, so cron's MAILTO path
+  # still works. Overlap and dark-wake skips never mail:
   # - athena uses Mailjet (`/etc/postfix/sasl_passwd`,
   #   `relayhost = in-v3.mailjet.com:587`).
   # - mac relays to athena over the tailnet
