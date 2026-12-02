@@ -179,21 +179,28 @@ plan:
   inventory_labels: [LATER, MISC, NEW FEATURES] # open names that are storage, not themes
   default_type: CHORE # last-resort type for tasks without a more specific default
 
-# Task relations (docs/task-relations.md §17 in bob-cli).
+# Task relations (docs/task-relations.md §17, §23 in bob-cli).
 relations:
   # linked_from_lines: true   # write 🪢 LINKED FROM mirrors (default)
   # Committing a link with one of these labels also cancels the task the label
   # is phrased from ("S duplicate of T" cancels S). Matched like relation
   # labels (case, spacing, trailing colon ignored). Empty cancels nothing.
+  # `dependents: move` (here and in complete_labels) first hands S's open
+  # dependents to T and records each move on S as a 🧱 MOVED line; a bare
+  # label (or `dependents: free`) frees them as a plain close (docs §23).
   cancel_labels:
-    - duplicate of
-    - superseded by
+    - label: duplicate of
+      dependents: move
+    - label: superseded by
+      dependents: move
   # Committing a link with one of these labels also completes the task the label is
   # phrased from ("S implemented by T" completes S), exactly as Ctrl+Enter or capture
   # `!` would. Matched like cancel_labels. Empty completes nothing.
   complete_labels:
-    - implemented by
-    - verified by
+    - label: implemented by
+      dependents: move
+    - label: verified by
+      dependents: move
   # Linking S with one of these labels to T offers S as a successor when T is
   # parked (left Pending, off today's plan) or done. Never blocks; S is never
   # auto-linked. Empty offers nothing.
