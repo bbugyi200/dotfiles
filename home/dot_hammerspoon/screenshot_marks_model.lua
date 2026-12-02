@@ -278,7 +278,9 @@ function M.pointerMove(state, p)
 end
 
 -- Finish the live gesture. Returns "box" | "pin" | "redact" | "limit" | nil.
--- An option-drag with no area does nothing (nil). now stamps the limit flash.
+-- An option-drag with no area does nothing (nil): an option-click, or a drag
+-- that spans less than 1 pt on either axis (a redaction must cover something).
+-- now stamps the limit flash.
 function M.pointerUp(state, p, now)
 	if state.gesture == nil then
 		return nil
@@ -297,6 +299,9 @@ function M.pointerUp(state, p, now)
 			return nil
 		end
 		local rect = normalized_rect(start.x, start.y, current.x, current.y)
+		if rect.w < 1 or rect.h < 1 then
+			return nil
+		end
 		local _, redactions = mark_counts(state)
 		if redactions >= M.STYLE.MAX_REDACTIONS then
 			state.limitFlashedAt = moment
