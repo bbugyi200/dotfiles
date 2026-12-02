@@ -640,6 +640,84 @@ function test_recovery_mails_and_resets_the_state() {
   assert_not_empty "$(status_value last_ok)"
 }
 
+# Prints the UTC ISO timestamp <seconds> ago (GNU date, else BSD date).
+function iso_ago() {
+  local epoch=$(($(date +%s) - $1))
+  date -u -d "@${epoch}" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null ||
+    date -u -r "${epoch}" +%Y-%m-%dT%H:%M:%SZ
+}
+
+# Seeds demo-job.status as a job that has failed <streak> times since <iso>.
+function seed_failing_status() {
+  mkdir -p "${STATE_DIR}"
+  printf '%s\n' "job=demo-job" "host=old" "pid=1" "start=$2" "end=$2" "exit=1" \
+    "fail_streak=$1" "fail_since=$2" "notified_at=$(date +%s)" "last_ok=" \
+    >"${STATE_DIR}/demo-job.status"
+}
+
+function test_mail_names_the_fleet_host_from_the_managed_crontab() {
+  write_sendmail 0
+  mkdir -p "${TEST_HOME}/.config/cron"
+  printf '%s\n' '# BEGIN chezmoi-cron (machine: testbox; source: cron: in home/.chezmoidata.yaml; manage with cronctl)' \
+    >"${TEST_HOME}/.config/cron/managed.crontab"
+
+  run_cronrun demo-job 'exit 2'
+
+  assert_same "2" "${RC}"
+  assert_same "Subject: [testbox =?UTF-8?Q?=C2=B7?= WARNING] CronJobFailed =?UTF-8?Q?=E2=80=94?= demo-job" \
+    "$(mail_subjects)"
+  assert_contains "References: <fleet.testbox.demo-job@bbugyi.ddns.net>" "$(cat "${MAIL_FILE}")"
+  assert_contains "cronctl run demo-job --machine testbox" "$(cat "${MAIL_FILE}")"
+  assert_contains "Host: testbox (" "$(cat "${MAIL_FILE}")"
+  assert_same "-t -oi -F testbox" "$(cat "${MAIL_ARGS_FILE}")"
+}
+
+function test_subject_is_seven_bit_and_since_is_local_hh_mm() {
+  write_sendmail 0
+
+  run_cronrun demo-job 'exit 2'
+
+  assert_empty "$(mail_subjects | LC_ALL=C grep '[^ -~]' || true)"
+  assert_matches "· since [0-9][0-9]:[0-9][0-9]$" "$(grep -- 'Warning' "${MAIL_FILE}")"
+}
+
+function test_recovery_reports_the_streak_duration_and_count() {
+  write_sendmail 0
+  seed_failing_status 26 "$(iso_ago 7830)"
+
+  run_cronrun demo-job 'exit 0'
+
+  assert_same "0" "${RC}"
+  assert_empty "$(cat "${ERR_FILE}")"
+  assert_contains "✅ Recovered · demo-job succeeded after 2 h 10 min (26 failed runs)" \
+    "$(cat "${MAIL_FILE}")"
+  assert_same "0" "$(status_value fail_streak)"
+}
+
+function test_reminder_counts_the_seeded_streak() {
+  write_sendmail 0
+  RUN_REMIND="0"
+  seed_failing_status 4 "$(iso_ago 600)"
+
+  run_cronrun demo-job 'exit 1'
+
+  assert_same "1" "$(mail_count)"
+  assert_contains "🟠 Warning · still failing · 5 failed runs since " "$(cat "${MAIL_FILE}")"
+}
+
+function test_recovery_without_mail_stays_quiet() {
+  RUN_MAIL="0"
+
+  run_cronrun demo-job 'exit 3'
+  assert_contains "cronrun: demo-job failed (exit 3) on " "$(cat "${ERR_FILE}")"
+
+  run_cronrun demo-job 'exit 0'
+  assert_same "0" "${RC}"
+  assert_empty "$(cat "${OUT_FILE}")"
+  assert_empty "$(cat "${ERR_FILE}")"
+  assert_same "0" "$(status_value fail_streak)"
+}
+
 function test_clean_success_stays_quiet_and_records_last_ok() {
   write_sendmail 0
 

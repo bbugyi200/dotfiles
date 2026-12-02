@@ -11,24 +11,25 @@
 #                                                                               #
 # Runtime state lives in ~/.local/state/cron/ (see cronctl):                    #
 #   <job>.log, <job>.log.1   job output, rotated past 1 MiB                     #
-#   <job>.status             key=value: job host pid start end exit (UTC),
-#                            plus fail_streak fail_since notified_at last_ok       #
+#   <job>.status             key=value: job host pid start end exit (UTC)       #
+#                            fail_streak fail_since notified_at last_ok         #
 #   <job>.lock               flock overlap guard                                #
 #   <job>.lock.d/            mkdir overlap guard where flock is missing (macOS) #
 #                                                                               #
-# Failure mail: cronrun sends its own mail in the fleet grammar
-# ([<host> · WARNING] CronJobFailed — <job>) via
-# "${CRONRUN_SENDMAIL:-/usr/sbin/sendmail}" -t -oi -F "<host>" to $MAILTO.
-# It mails the first failure, a daily reminder while the job keeps failing
-# (CRONRUN_REMIND_SECONDS, default 86400), and the recovery. Overlap and
-# dark-wake skips never change the mail state. When mail is disabled
-# (CRONRUN_MAIL=0), $MAILTO is empty, sendmail is missing, or sendmail
-# fails, cronrun prints the failure summary and tail to stderr instead, so
-# cron's MAILTO path still works. It never does both.
-#
+# Failure mail uses the fleet grammar: "[<host> · WARNING] CronJobFailed —    #
+# <job>", where <host> is the fleet machine name from the managed crontab      #
+# header (athena, apollo, mac). cronrun sends it with                           #
+#   "${CRONRUN_SENDMAIL:-/usr/sbin/sendmail}" -t -oi -F <host>                  #
+# to $MAILTO: the first failure, a reminder every CRONRUN_REMIND_SECONDS        #
+# (default 86400) while the job keeps failing, and the recovery. Overlap and    #
+# dark-wake skips never change the mail state. When mail is off                 #
+# (CRONRUN_MAIL=0), $MAILTO is empty, or sendmail is missing or fails, the      #
+# failure report goes to stderr instead (cron's MAILTO path). Never both, and   #
+# success (including a recovery) is always quiet on stdout and stderr.          #
+#                                                                               #
 # Test hooks: CRONRUN_LOCK_IMPL (flock|mkdir), CRONRUN_LOG_MAX_BYTES,           #
-# CRONRUN_OS, CRONRUN_PMSET, CRONRUN_RUN_USER_DIR, CRONRUN_X11_DIR,
-# CRONRUN_SENDMAIL, CRONRUN_MAIL (1|0), CRONRUN_REMIND_SECONDS.             #
+# CRONRUN_OS, CRONRUN_PMSET, CRONRUN_RUN_USER_DIR, CRONRUN_X11_DIR,             #
+# CRONRUN_SENDMAIL, CRONRUN_MAIL (1|0), CRONRUN_REMIND_SECONDS.                 #
 #################################################################################
 
 cronrun_usage() {
@@ -58,8 +59,9 @@ cronrun is silent on success. On failure it mails a fleet-grammar notice
 ([<host> · WARNING] CronJobFailed — <job>) with the first failure, a daily
 reminder while the job keeps failing, and the recovery. When mail is
 unavailable it prints a one-line summary and the last 40 lines of this
-run's log to stderr instead (so cron mails them), then exits with the
-job's exit code. It never mails and prints stderr for the same run.
+run's failure to stderr instead (so cron mails them); a recovery then
+stays quiet. It never mails and prints stderr for the same run, and it
+exits with the job's exit code.
 
 Positional Arguments
 --------------------
@@ -173,28 +175,36 @@ cronrun_is_uint() {
   esac
 }
 
-# cronrun_since_hm <iso>: extract HH:MM from a UTC ISO timestamp.
+# cronrun_iso_to_epoch <iso>: parse a UTC %Y-%m-%dT%H:%M:%SZ timestamp with
+# GNU date, else BSD date (-u, or macOS reads the time as local).
+cronrun_iso_to_epoch() {
+  local epoch
+  epoch="$(date -u -d "$1" +%s 2>/dev/null)" ||
+    epoch="$(date -u -j -f '%Y-%m-%dT%H:%M:%SZ' "$1" +%s 2>/dev/null)" ||
+    return 1
+  cronrun_is_uint "${epoch}" || return 1
+  printf '%s' "${epoch}"
+}
+
+# cronrun_since_hm <iso>: the timestamp as local HH:MM (the reader's clock),
+# else its UTC HH:MM labelled as such.
 cronrun_since_hm() {
-  local hm
+  local epoch hm
+  if epoch="$(cronrun_iso_to_epoch "$1")"; then
+    hm="$(date -d "@${epoch}" +%H:%M 2>/dev/null)" ||
+      hm="$(date -r "${epoch}" +%H:%M 2>/dev/null)" ||
+      hm=
+    if [ -n "${hm}" ]; then
+      printf '%s' "${hm}"
+      return 0
+    fi
+  fi
   hm="$(printf '%s' "$1" | sed -n 's/^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T\([0-9][0-9]:[0-9][0-9]\).*/\1/p')"
   if [ -n "${hm}" ]; then
-    printf '%s' "${hm}"
+    printf '%s UTC' "${hm}"
   else
     printf 'unknown'
   fi
-}
-
-# cronrun_iso_to_epoch <iso>: parse %Y-%m-%dT%H:%M:%SZ portably.
-cronrun_iso_to_epoch() {
-  local os epoch
-  os="${CRONRUN_OS:-$(uname -s)}"
-  if [ "${os}" = Darwin ]; then
-    epoch="$(date -j -f "%Y-%m-%dT%H:%M:%SZ" "$1" "+%s" 2>/dev/null)" || return 1
-  else
-    epoch="$(date -u -d "$1" +%s 2>/dev/null)" || return 1
-  fi
-  [ -n "${epoch}" ] || return 1
-  printf '%s' "${epoch}"
 }
 
 # cronrun_human_duration <seconds>: 2 h 10 min, 12 min, 3 d 2 h, or 45 s.
@@ -230,14 +240,18 @@ cronrun_canonical_machine() {
   printf '%s' "${cronrun_host}"
 }
 
-# cronrun_mail_subject: the stable fleet subject for every mail of this job.
+# cronrun_mail_subject: the stable fleet subject for every mail of this job,
+# "[<host> · WARNING] CronJobFailed — <job>". The two non-ASCII separators are
+# RFC 2047 encoded-words, so the header stays 7-bit through every relay and
+# decodes to the same text everywhere (bash 3.2's printf has no \u escapes).
 cronrun_mail_subject() {
-  printf '[%s \u00b7 WARNING] CronJobFailed \u2014 %s' "${cronrun_host}" "${cronrun_job}"
+  printf '[%s =?UTF-8?Q?=C2=B7?= WARNING] CronJobFailed =?UTF-8?Q?=E2=80=94?= %s' \
+    "${cronrun_fleet_host}" "${cronrun_job}"
 }
 
 # cronrun_mail_thread_id: the stable References identity for this job.
 cronrun_mail_thread_id() {
-  printf 'fleet.%s.%s@bbugyi.ddns.net' "${cronrun_host}" "${cronrun_job}"
+  printf 'fleet.%s.%s@bbugyi.ddns.net' "${cronrun_fleet_host}" "${cronrun_job}"
 }
 
 # cronrun_sendmail_bin: print the sendmail binary, or fail when unusable.
@@ -266,9 +280,12 @@ cronrun_mail_enabled() {
 # fleet-grammar mail and hand it to sendmail. Returns sendmail's status.
 cronrun_deliver_mail() {
   local subject="$1" first_line="$2" rest_file="$3"
-  local sendmail machine thread tmp rc
+  local sendmail host_line thread tmp rc
   sendmail="$(cronrun_sendmail_bin)" || return 1
-  machine="$(cronrun_canonical_machine)"
+  host_line="${cronrun_fleet_host}"
+  if [ "${cronrun_host}" != "${cronrun_fleet_host}" ]; then
+    host_line="${cronrun_fleet_host} (${cronrun_host})"
+  fi
   thread="$(cronrun_mail_thread_id)"
   tmp="$(mktemp "${cronrun_state_dir}/.${cronrun_job}.mail.XXXXXX")" || return 1
   {
@@ -282,9 +299,9 @@ cronrun_deliver_mail() {
     printf '\n'
     printf '%s\n' "${first_line}"
     printf '\n'
-    printf 'Host: %s\n' "${cronrun_host}"
+    printf 'Host: %s\n' "${host_line}"
     printf 'Log: %s\n' "${cronrun_log}"
-    printf 'Run: cronctl run %s --machine %s\n' "${cronrun_job}" "${machine}"
+    printf 'Run: cronctl run %s --machine %s\n' "${cronrun_job}" "${cronrun_fleet_host}"
     printf '\n'
     printf -- '--- last 40 lines of this run from %s ---\n' "${cronrun_log}"
     if [ "${rest_file}" = "-" ]; then
@@ -293,7 +310,7 @@ cronrun_deliver_mail() {
       cat "${rest_file}"
     fi
   } >"${tmp}"
-  "${sendmail}" -t -oi -F "${cronrun_host}" <"${tmp}"
+  "${sendmail}" -t -oi -F "${cronrun_fleet_host}" <"${tmp}"
   rc=$?
   rm -f "${tmp}"
   return "${rc}"
@@ -308,10 +325,21 @@ cronrun_this_run_tail() {
 cronrun_print_stderr_fallback() {
   {
     printf 'cronrun: %s failed (exit %s) on %s\n' \
-      "${cronrun_job}" "$1" "${cronrun_host}"
+      "${cronrun_job}" "${cronrun_rc}" "${cronrun_host}"
     printf -- '--- last 40 lines of this run from %s ---\n' "${cronrun_log}"
     cronrun_this_run_tail
   } >&2
+}
+
+# cronrun_notify <first-line>: mail this run's notice, or fall back to the
+# stderr report for a failure. A recovery that cannot be mailed stays quiet,
+# keeping success silent.
+cronrun_notify() {
+  if cronrun_mail_enabled &&
+    cronrun_this_run_tail | cronrun_deliver_mail "$(cronrun_mail_subject)" "$1" -; then
+    return 0
+  fi
+  [ "${cronrun_rc}" -eq 0 ] || cronrun_print_stderr_fallback
 }
 
 cronrun_status_value() {
@@ -633,6 +661,7 @@ esac
 [ -n "${HOME:-}" ] || cronrun_die "HOME is not set"
 
 cronrun_host="$(cronrun_hostname)"
+cronrun_fleet_host="$(cronrun_canonical_machine)"
 cronrun_state_dir="${HOME}/.local/state/cron"
 cronrun_log="${cronrun_state_dir}/${cronrun_job}.log"
 cronrun_status="${cronrun_state_dir}/${cronrun_job}.status"
@@ -793,66 +822,20 @@ if ! cronrun_write_status "${cronrun_start_iso}" "${cronrun_end_iso}" "${cronrun
 fi
 
 # Mail or fall back. Silent failures and clean successes stay quiet.
-cronrun_subject="$(cronrun_mail_subject)"
 case "${cronrun_mail_action}" in
 first)
-  cronrun_first_line="🟠 Warning · ${cronrun_job} failed · exit ${cronrun_rc} · since $(cronrun_since_hm "${cronrun_fail_since}")"
-  if cronrun_mail_enabled; then
-    if cronrun_this_run_tail | cronrun_deliver_mail "${cronrun_subject}" "${cronrun_first_line}" -; then
-      :
-    else
-      cronrun_print_stderr_fallback "${cronrun_rc}"
-    fi
-  else
-    cronrun_print_stderr_fallback "${cronrun_rc}"
-  fi
+  cronrun_notify "🟠 Warning · ${cronrun_job} failed · exit ${cronrun_rc} · since $(cronrun_since_hm "${cronrun_fail_since}")"
   ;;
 reminder)
-  cronrun_first_line="🟠 Warning · still failing · ${cronrun_fail_streak} failed runs since $(cronrun_since_hm "${cronrun_fail_since}")"
-  if cronrun_mail_enabled; then
-    if cronrun_this_run_tail | cronrun_deliver_mail "${cronrun_subject}" "${cronrun_first_line}" -; then
-      :
-    else
-      cronrun_print_stderr_fallback "${cronrun_rc}"
-    fi
-  else
-    cronrun_print_stderr_fallback "${cronrun_rc}"
-  fi
-  ;;
-silent)
-  :
+  cronrun_notify "🟠 Warning · still failing · ${cronrun_fail_streak} failed runs since $(cronrun_since_hm "${cronrun_fail_since}")"
   ;;
 recovery)
-  cronrun_since_epoch=""
-  cronrun_since_epoch="$(cronrun_iso_to_epoch "${cronrun_recovery_since}" 2>/dev/null)" || cronrun_since_epoch=""
-  if cronrun_is_uint "${cronrun_since_epoch}"; then
+  cronrun_duration="unknown duration"
+  if cronrun_since_epoch="$(cronrun_iso_to_epoch "${cronrun_recovery_since}")" &&
+    [ "${cronrun_end_epoch}" -ge "${cronrun_since_epoch}" ]; then
     cronrun_duration="$(cronrun_human_duration "$((cronrun_end_epoch - cronrun_since_epoch))")"
-  else
-    cronrun_duration="unknown duration"
   fi
-  cronrun_first_line="✅ Recovered · ${cronrun_job} succeeded after ${cronrun_duration} (${cronrun_recovery_count} failed runs)"
-  if cronrun_mail_enabled; then
-    if cronrun_this_run_tail | cronrun_deliver_mail "${cronrun_subject}" "${cronrun_first_line}" -; then
-      :
-    else
-      {
-        printf 'cronrun: %s recovered after %s (%s failed runs) on %s\n' \
-          "${cronrun_job}" "${cronrun_duration}" "${cronrun_recovery_count}" "${cronrun_host}"
-        printf -- '--- last 40 lines of this run from %s ---\n' "${cronrun_log}"
-        cronrun_this_run_tail
-      } >&2
-    fi
-  else
-    {
-      printf 'cronrun: %s recovered after %s (%s failed runs) on %s\n' \
-        "${cronrun_job}" "${cronrun_duration}" "${cronrun_recovery_count}" "${cronrun_host}"
-      printf -- '--- last 40 lines of this run from %s ---\n' "${cronrun_log}"
-      cronrun_this_run_tail
-    } >&2
-  fi
-  ;;
-ok)
-  :
+  cronrun_notify "✅ Recovered · ${cronrun_job} succeeded after ${cronrun_duration} (${cronrun_recovery_count} failed runs)"
   ;;
 esac
 exit "${cronrun_rc}"
