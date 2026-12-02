@@ -132,3 +132,19 @@ jobs:
 
       - name: Run tests
         run: just test
+  test-hammerspoon-lua54:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: leafo/gh-actions-lua@v13
+        with:
+          luaVersion: "5.4"
+
+      - uses: leafo/gh-actions-luarocks@v6
+
+      - name: Install Busted
+        run: luarocks install busted
+
+      - name: Run Hammerspoon specs under Lua 5.4
+        run: busted --lua=lua --no-coverage ./tests/hammerspoon

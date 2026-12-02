@@ -1,5 +1,6 @@
 local RUNTIME_PATH = "home/dot_hammerspoon/screenshot_marks.lua"
 local MODEL_PATH = "home/dot_hammerspoon/screenshot_marks_model.lua"
+local Lua54Format = dofile("tests/hammerspoon/support/lua54_format.lua")
 
 local REGION = { x = 100, y = 100, w = 400, h = 300 }
 local SCREEN = { x = 0, y = 0, w = 1440, h = 900 }
@@ -25,6 +26,12 @@ local function make_canvas(env, frame)
 		clickActivatingCalls = {},
 	}
 	function canvas:replaceElements(...)
+		if env.backdropReplaceFails and self == env.backdrop then
+			error("injected backdrop failure")
+		end
+		if env.chromeReplaceFails and self == env.canvases[3] then
+			error("injected chrome failure")
+		end
 		table.insert(self.replaceCalls, { ... })
 	end
 	function canvas:level(label)
@@ -69,7 +76,7 @@ local function make_canvas(env, frame)
 				longest = #line
 			end
 		end
-		return { w = longest * 7, h = 16 }
+		return { w = longest * 6.37 + 0.53125, h = 16.5 }
 	end
 	table.insert(env.canvases, canvas)
 	return canvas
@@ -213,6 +220,8 @@ local function setup(options)
 		tapCallback = nil,
 		tapFails = options.tapFails == true,
 		canvasFails = options.canvasFails == true,
+		backdropReplaceFails = options.backdropReplaceFails == true,
+		chromeReplaceFails = options.chromeReplaceFails == true,
 		staging = staging,
 		now = now,
 	}
@@ -382,6 +391,7 @@ end
 local env = nil
 
 before_each(function()
+	Lua54Format.install()
 	env = setup()
 end)
 
@@ -390,6 +400,7 @@ after_each(function()
 		env.restore()
 		env = nil
 	end
+	Lua54Format.restore()
 end)
 
 local function notifications_with(title)
@@ -457,9 +468,57 @@ describe("screenshot marks session start", function()
 			HOME = os.getenv("HOME"),
 		}, task.environment)
 	end)
+
+	it("rounds fractional region geometry before formatting the stage argv", function()
+		assert.is_true(env.start_session({ region = { x = 100.5, y = 100.5, w = 399.5, h = 299.5 } }))
+		env.fireTimers(10)
+		assert.same({ "--stage", "101,101,400,300" }, env.tasks[1].args)
+	end)
 end)
 
 describe("screenshot marks freeze", function()
+	it("handles fractional text metrics and ships after mouse input", function()
+		assert.is_true(env.start_session())
+		local staged = stage_ok(env)
+		move(env, 300, 250)
+		press(env, 150, 150)
+		drag(env, 250, 220)
+		release(env, 250, 220)
+		assert.equals(0, #notifications_with("Annotation failed — nothing uploaded"))
+		assert.is_true(env.tap.started)
+		assert.is_false(env.tap.stopped)
+		assert.is_true(chrome_canvas(env).shown)
+		local elements = chrome_canvas(env).replaceCalls[#chrome_canvas(env).replaceCalls]
+		local frame = elements[2].frame
+		assert.equals(math.floor(frame.x), frame.x)
+		assert.equals(math.floor(frame.y), frame.y)
+		assert.equals(math.floor(frame.w), frame.w)
+		assert.equals(math.floor(frame.h), frame.h)
+		assert.is_true(key_return(env))
+		assert.is_true(env.tap.stopped)
+		assert.equals("--ship", env.tasks[#env.tasks].args[1])
+		assert.equals(staged, env.tasks[#env.tasks].args[2])
+	end)
+
+	it("fails closed when the freeze callback raises", function()
+		assert.is_true(env.start_session())
+		env.fireTimers(10)
+		local staged = env.staging .. "freeze-error.png"
+		write_file(staged, "pixels")
+		env.backdropReplaceFails = true
+		env.fireLastTask(0, "staged=" .. staged .. "\n", "")
+		local notes = notifications_with("Annotation failed — nothing uploaded")
+		assert.equals(1, #notes)
+		assert.is_true(tostring(notes[1][3]):find("injected backdrop failure", 1, true) ~= nil)
+		assert.is_true(env.tap.stopped)
+		assert.equals(1, #env.tasks)
+		env.fireTimers(0.15)
+		assert.is_true(env.backdrop.deleted)
+		assert.is_true(marks_canvas(env).deleted)
+		assert.is_true(chrome_canvas(env).deleted)
+		assert.is_false(file_exists(staged))
+	end)
+
 	it("freezes the staged pixels under the dim with the right frame and scaling", function()
 		assert.is_true(env.start_session())
 		local staged = stage_ok(env)
@@ -677,6 +736,27 @@ describe("screenshot marks input", function()
 		assert.is_true(env.runtime.active())
 		env.fireTimers(2)
 	end)
+
+	it("fails closed when the escape repaint timer raises", function()
+		assert.is_true(env.start_session())
+		local staged = stage_ok(env)
+		write_file(staged, "pixels")
+		press(env, 150, 150)
+		release(env, 150, 150)
+		assert.is_true(key_escape(env))
+		env.chromeReplaceFails = true
+		env.fireTimers(2)
+		local notes = notifications_with("Annotation failed — nothing uploaded")
+		assert.equals(1, #notes)
+		assert.is_true(tostring(notes[1][3]):find("injected chrome failure", 1, true) ~= nil)
+		assert.is_true(env.tap.stopped)
+		assert.equals(1, #env.tasks)
+		env.fireTimers(0.15)
+		assert.is_true(env.backdrop.deleted)
+		assert.is_true(marks_canvas(env).deleted)
+		assert.is_true(chrome_canvas(env).deleted)
+		assert.is_false(file_exists(staged))
+	end)
 end)
 
 describe("screenshot marks send", function()
@@ -756,7 +836,9 @@ describe("screenshot marks safety", function()
 		local event = make_event(env, "leftMouseDragged", 200, 200, {}, nil, nil, true)
 		assert.is_false(env.tapCallback(event))
 		assert.is_true(env.tap.stopped)
-		assert.same({ { "Annotation failed — nothing uploaded", "", "" } }, env.notifications)
+		local notes = notifications_with("Annotation failed — nothing uploaded")
+		assert.equals(1, #notes)
+		assert.is_true(tostring(notes[1][3]):find("injected location failure", 1, true) ~= nil)
 		assert.equals(1, #env.tasks)
 		assert.is_false(env.runtime.active())
 	end)

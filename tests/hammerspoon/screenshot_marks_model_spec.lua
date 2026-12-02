@@ -1,6 +1,10 @@
 local MODEL_PATH = "home/dot_hammerspoon/screenshot_marks_model.lua"
 local FIXTURE_PATH = "tests/fixtures/screenshot_marks_golden_spec.json"
 local model = assert(loadfile(MODEL_PATH))()
+local Lua54Format = dofile("tests/hammerspoon/support/lua54_format.lua")
+
+before_each(Lua54Format.install)
+after_each(Lua54Format.restore)
 
 local function new_state(w, h)
 	return model.new({ w = w or 1440, h = h or 870 })

@@ -6,6 +6,7 @@ venv_dir_abs := if venv_dir =~ "^/" { venv_dir } else { justfile_directory() / v
 venv_bin_abs := venv_dir_abs / "bin"
 keep_sorted_version := "v0.8.0"
 keep_sorted_bin := venv_bin / "keep-sorted"
+lua54_interpreter := env_var_or_default("LUA54", "lua5.4")
 
 default:
     @just --list
@@ -125,6 +126,10 @@ test-nvim:
 test-hammerspoon:
     @printf "\n---------- Running Hammerspoon tests using busted... ----------\n"
     busted ./tests/hammerspoon
+
+# Run Hammerspoon tests with a Lua 5.4-compatible interpreter
+test-hammerspoon-lua54:
+    busted --lua={{ lua54_interpreter }} --no-coverage ./tests/hammerspoon
 
 # Run bash tests using bashunit
 test-bash:

@@ -2,6 +2,10 @@ local PICKER_PATH = "home/dot_hammerspoon/screenshot_region.lua"
 local SETTINGS_KEY = "macscrotLastRegion"
 local HINT_TEXT =
 	"Drag: new box · ⌘-drag: move · Corners: resize · F: full screen · W: window\nEnter: capture · ⌘Enter: capture + save default · Esc: cancel"
+local Lua54Format = dofile("tests/hammerspoon/support/lua54_format.lua")
+
+before_each(Lua54Format.install)
+after_each(Lua54Format.restore)
 
 local function copy_rect(rect)
 	return { x = rect.x, y = rect.y, w = rect.w, h = rect.h }

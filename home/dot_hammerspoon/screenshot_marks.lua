@@ -86,12 +86,20 @@ local function is_staging_path(dir, path)
 	return true
 end
 
+local function rounded(value)
+	local number = tonumber(value) or 0
+	if number ~= number or number == math.huge or number == -math.huge then
+		return 0
+	end
+	return math.floor(number + 0.5)
+end
+
 local function copy_rect(rect)
 	return {
-		x = tonumber(rect.x) or 0,
-		y = tonumber(rect.y) or 0,
-		w = tonumber(rect.w) or 0,
-		h = tonumber(rect.h) or 0,
+		x = rounded(rect.x),
+		y = rounded(rect.y),
+		w = rounded(rect.w),
+		h = rounded(rect.h),
 	}
 end
 
@@ -203,6 +211,7 @@ local function primitive_element(canvas, prim)
 end
 
 local unpack_table = table.unpack or unpack
+local guard
 
 local function stop_timer(timer)
 	if timer and type(timer.stop) == "function" then
@@ -291,12 +300,45 @@ local function finish_overlay(cur, remove_staged)
 		return
 	end
 	cur.teardownTimer = hs.timer.doAfter(fade + 0.05, function()
-		teardown(cur, remove_staged)
+		guard(cur, function()
+			teardown(cur, remove_staged)
+		end)
 	end)
 end
 
 local function notify(title, body)
 	MacNotify.post(title, "", body or "")
+end
+
+local function short_error(traceback)
+	local first_line = tostring(traceback):match("^[^\r\n]*") or tostring(traceback)
+	first_line = first_line:match("([^/]+:%d+:.*)") or first_line
+	return first_line:sub(1, 160)
+end
+
+guard = function(cur, fn, ...)
+	local args = { ... }
+	local ok, result = xpcall(function()
+		return fn(unpack_table(args))
+	end, debug.traceback)
+	if ok then
+		return result
+	end
+	local traceback = tostring(result)
+	if hs.printf then
+		pcall(hs.printf, "Screenshot annotation error: %s", traceback)
+	end
+	local detail = short_error(traceback)
+	if session == cur and not cur.finished then
+		pcall(notify, "Annotation failed — nothing uploaded", detail)
+		local finish_ok = pcall(finish_overlay, cur, true)
+		if not finish_ok then
+			pcall(teardown, cur, true)
+		end
+	else
+		pcall(notify, "Screenshot not uploaded", detail)
+	end
+	return false
 end
 
 local function stage_failure(cur, reason)
@@ -347,10 +389,10 @@ local function paint_chrome(cur, force)
 	local status = Model.status(cur.model, now)
 	local line1 = status.text
 	local line2 = Model.keysText()
-	local w1 = measure_text(cur.chrome, line1, 13)
-	local w2 = measure_text(cur.chrome, line2, 12)
-	local pill_w = math.max(w1 + PILL_PAD_X * 2 + DOT_RADIUS * 2 + 6, w2 + PILL_PAD_X * 2)
-	local pill_h = PILL_PAD_Y * 2 + 18 + 16
+	local w1, h1 = measure_text(cur.chrome, line1, 13)
+	local w2, h2 = measure_text(cur.chrome, line2, 12)
+	local pill_w = math.ceil(math.max(w1 + PILL_PAD_X * 2 + DOT_RADIUS * 2 + 6, w2 + PILL_PAD_X * 2))
+	local pill_h = math.ceil(PILL_PAD_Y * 2 + math.max(18, h1) + math.max(16, h2))
 	pill_w = math.min(pill_w, math.max(1, cur.screen.w - 16))
 	local placement = Model.pillPlacement({
 		region = cur.region,
@@ -361,24 +403,26 @@ local function paint_chrome(cur, force)
 		previous = cur.lastPillSide,
 	})
 	cur.lastPillSide = placement.side
+	local frame = placement.frame
+	frame.x = math.floor(frame.x + 0.5)
+	frame.y = math.floor(frame.y + 0.5)
 	local key = line1
 		.. "\n"
-		.. tostring(status.tone)
+		.. status.tone
 		.. "\n"
 		.. string.format(
-			"%d,%d,%d,%d|%s|%s",
-			placement.frame.x,
-			placement.frame.y,
-			placement.frame.w,
-			placement.frame.h,
-			tostring(placement.alpha),
+			"%.2f,%.2f,%.2f,%.2f|%.2f|%s",
+			frame.x,
+			frame.y,
+			frame.w,
+			frame.h,
+			placement.alpha or 1,
 			placement.side
 		)
 	if not force and cur.chromeKey == key then
 		return
 	end
 	cur.chromeKey = key
-	local frame = placement.frame
 	local dot_color = Model.STYLE.MARK_RED
 	if status.tone == "warn" then
 		dot_color = Model.STYLE.ESC_AMBER
@@ -438,11 +482,13 @@ end
 local function poke_idle(cur)
 	stop_timer(cur.idleTimer)
 	cur.idleTimer = hs.timer.doAfter(IDLE_TIMEOUT, function()
-		if session ~= cur or cur.finished then
-			return
-		end
-		notify("Annotation timed out — nothing uploaded", "")
-		finish_overlay(cur, true)
+		guard(cur, function()
+			if session ~= cur or cur.finished then
+				return
+			end
+			notify("Annotation timed out — nothing uploaded", "")
+			finish_overlay(cur, true)
+		end)
 	end)
 end
 
@@ -547,18 +593,22 @@ local function schedule_chrome_repaint(cur, delay)
 	if delay == "esc" then
 		stop_timer(cur.escTimer)
 		cur.escTimer = hs.timer.doAfter(Model.STYLE.ESC_GUARD, function()
-			if session ~= cur or cur.finished then
-				return
-			end
-			paint_chrome(cur, true)
+			guard(cur, function()
+				if session ~= cur or cur.finished then
+					return
+				end
+				paint_chrome(cur, true)
+			end)
 		end)
 	else
 		stop_timer(cur.limitTimer)
 		cur.limitTimer = hs.timer.doAfter(Model.STYLE.LIMIT_FLASH, function()
-			if session ~= cur or cur.finished then
-				return
-			end
-			paint_chrome(cur, true)
+			guard(cur, function()
+				if session ~= cur or cur.finished then
+					return
+				end
+				paint_chrome(cur, true)
+			end)
 		end)
 	end
 end
@@ -708,81 +758,83 @@ local function freeze_region(cur)
 	}
 	local task_ok, task = pcall(function()
 		return hs.task.new(cur.macscrotPath, function(exit_code, std_out, std_err)
-			if session ~= cur then
-				local late = tidy(std_out):match("^staged=(.+)$")
-				if late and is_staging_path(cur.stagingDir, late) then
-					os.remove(late)
-				end
-				return
-			end
-			if cur.finished then
-				local late = tidy(std_out):match("^staged=(.+)$")
-				if late and is_staging_path(cur.stagingDir, late) then
-					os.remove(late)
-				end
-				return
-			end
-			local reason = tidy(std_err)
-			if exit_code ~= 0 and reason == "" then
-				reason = "capture failed"
-			end
-			local staged = tidy(std_out):match("^staged=(.+)$")
-			if exit_code == 0 and staged and is_staging_path(cur.stagingDir, staged) then
-				local image_ok, image = pcall(function()
-					return hs.image.imageFromPath(staged)
-				end)
-				if image_ok and image then
-					cur.staged = staged
-					cur.image = image
-					cur.frozen = true
-					if hs.printf then
-						hs.printf("Screenshot annotation frozen in %.2fs", cur.clock() - cur.freezeStart)
-					end
-					local local_frame = {
-						x = cur.region.x - cur.screen.x,
-						y = cur.region.y - cur.screen.y,
-						w = cur.region.w,
-						h = cur.region.h,
-					}
-					local dim_alpha = 0.56
-					local dim = { red = 0, green = 0, blue = 0, alpha = dim_alpha }
-					local function dim_rect(frame)
-						return { type = "rectangle", action = "fill", frame = frame, fillColor = dim }
-					end
-					local right = local_frame.x + local_frame.w
-					local bottom = local_frame.y + local_frame.h
-					cur.backdrop:replaceElements(
-						dim_rect({ x = 0, y = 0, w = cur.screen.w, h = local_frame.y }),
-						dim_rect({ x = 0, y = local_frame.y, w = local_frame.x, h = local_frame.h }),
-						dim_rect({ x = right, y = local_frame.y, w = cur.screen.w - right, h = local_frame.h }),
-						dim_rect({ x = 0, y = bottom, w = cur.screen.w, h = cur.screen.h - bottom }),
-						{
-							type = "image",
-							image = image,
-							frame = local_frame,
-							imageScaling = "scaleAxesIndependently",
-						}
-					)
-					paint_marks(cur)
-					cur.marks:show()
-					paint_chrome(cur, true)
-					if cur.reduceMotion then
-						cur.chrome:show(0)
-					else
-						cur.chrome:show(FADE_IN)
-					end
-					if cur.pendingSend and not cur.down then
-						cur.pendingSend = false
-						send_now(cur)
+			guard(cur, function()
+				if session ~= cur then
+					local late = tidy(std_out):match("^staged=(.+)$")
+					if late and is_staging_path(cur.stagingDir, late) then
+						os.remove(late)
 					end
 					return
 				end
-				reason = "could not load staged capture"
-			end
-			if reason == "" then
-				reason = "capture failed"
-			end
-			stage_failure(cur, reason)
+				if cur.finished then
+					local late = tidy(std_out):match("^staged=(.+)$")
+					if late and is_staging_path(cur.stagingDir, late) then
+						os.remove(late)
+					end
+					return
+				end
+				local reason = tidy(std_err)
+				if exit_code ~= 0 and reason == "" then
+					reason = "capture failed"
+				end
+				local staged = tidy(std_out):match("^staged=(.+)$")
+				if exit_code == 0 and staged and is_staging_path(cur.stagingDir, staged) then
+					local image_ok, image = pcall(function()
+						return hs.image.imageFromPath(staged)
+					end)
+					if image_ok and image then
+						cur.staged = staged
+						cur.image = image
+						cur.frozen = true
+						if hs.printf then
+							hs.printf("Screenshot annotation frozen in %.2fs", cur.clock() - cur.freezeStart)
+						end
+						local local_frame = {
+							x = cur.region.x - cur.screen.x,
+							y = cur.region.y - cur.screen.y,
+							w = cur.region.w,
+							h = cur.region.h,
+						}
+						local dim_alpha = 0.56
+						local dim = { red = 0, green = 0, blue = 0, alpha = dim_alpha }
+						local function dim_rect(frame)
+							return { type = "rectangle", action = "fill", frame = frame, fillColor = dim }
+						end
+						local right = local_frame.x + local_frame.w
+						local bottom = local_frame.y + local_frame.h
+						cur.backdrop:replaceElements(
+							dim_rect({ x = 0, y = 0, w = cur.screen.w, h = local_frame.y }),
+							dim_rect({ x = 0, y = local_frame.y, w = local_frame.x, h = local_frame.h }),
+							dim_rect({ x = right, y = local_frame.y, w = cur.screen.w - right, h = local_frame.h }),
+							dim_rect({ x = 0, y = bottom, w = cur.screen.w, h = cur.screen.h - bottom }),
+							{
+								type = "image",
+								image = image,
+								frame = local_frame,
+								imageScaling = "scaleAxesIndependently",
+							}
+						)
+						paint_marks(cur)
+						cur.marks:show()
+						paint_chrome(cur, true)
+						if cur.reduceMotion then
+							cur.chrome:show(0)
+						else
+							cur.chrome:show(FADE_IN)
+						end
+						if cur.pendingSend and not cur.down then
+							cur.pendingSend = false
+							send_now(cur)
+						end
+						return
+					end
+					reason = "could not load staged capture"
+				end
+				if reason == "" then
+					reason = "capture failed"
+				end
+				stage_failure(cur, reason)
+			end)
 		end, argv)
 	end)
 	if not task_ok or not task then
@@ -830,7 +882,7 @@ function M.start(region, handoff, opts)
 	local cur = {
 		region = copy_rect(region),
 		screen = copy_rect(screen),
-		model = Model.new({ w = region.w, h = region.h }),
+		model = nil,
 		backdrop = handoff.backdrop,
 		marks = nil,
 		chrome = nil,
@@ -857,6 +909,7 @@ function M.start(region, handoff, opts)
 		reduceMotion = reduce_motion,
 		freezeStart = clock(),
 	}
+	cur.model = Model.new({ w = cur.region.w, h = cur.region.h })
 	local capture_delay = tonumber(handoff.captureDelay)
 	if capture_delay == nil then
 		capture_delay = DEFAULT_CAPTURE_DELAY
@@ -892,20 +945,9 @@ function M.start(region, handoff, opts)
 	end
 	local tap_ok, tap = pcall(function()
 		return hs.eventtap.new(tap_types, function(event)
-			local ok, result = xpcall(function()
+			return guard(cur, function()
 				return handle_event(cur, event)
-			end, debug.traceback)
-			if ok then
-				return result
-			end
-			if hs.printf then
-				hs.printf("Screenshot annotation error: %s", tostring(result))
-			end
-			if session == cur and not cur.finished then
-				notify("Annotation failed — nothing uploaded", "")
-				finish_overlay(cur, true)
-			end
-			return false
+			end)
 		end)
 	end)
 	if not tap_ok or not tap then
@@ -936,7 +978,9 @@ function M.start(region, handoff, opts)
 	end
 	poke_idle(cur)
 	cur.freezeTimer = hs.timer.doAfter(capture_delay, function()
-		freeze_region(cur)
+		guard(cur, function()
+			freeze_region(cur)
+		end)
 	end)
 	return true
 end
