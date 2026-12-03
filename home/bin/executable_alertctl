@@ -1,0 +1,20 @@
+#!/bin/bash
+#
+# alertctl: run the fleet alerting CLI from the tailnet checkout.
+#
+# The real tool lives in the tailnet repo (fleet/alertctl) next to the
+# manifest it reads, so this shim only finds that checkout and execs it.
+# Set TAILNET_REPO to use a checkout outside the default path.
+
+repo="${TAILNET_REPO:-$HOME/projects/github/bbugyi200/tailnet}"
+tool="$repo/fleet/alertctl"
+
+if [[ ! -x "$tool" ]]; then
+  {
+    echo "alertctl: no tailnet checkout with fleet/alertctl at $repo"
+    echo "alertctl: clone https://github.com/bbugyi200/tailnet there, or set TAILNET_REPO to a checkout"
+  } >&2
+  exit 2
+fi
+
+exec "$tool" "$@"

@@ -33,9 +33,13 @@ cron:
   # sendmail to MAILTO: the first failure, a daily reminder while the job
   # keeps failing, and the recovery. When sendmail is unavailable it prints
   # the failure summary and tail to stderr instead, so cron's MAILTO path
-  # still works. Overlap and dark-wake skips never mail:
+  # still works. Overlap and dark-wake skips never mail. Every machine has a
+  # mail path, and the tailnet repo's `fleet/alertctl` renders each one from
+  # `fleet/fleet.toml`; nothing here holds addresses or secrets:
   # - athena uses Mailjet (`/etc/postfix/sasl_passwd`,
   #   `relayhost = in-v3.mailjet.com:587`).
+  # - apollo is direct: its own Postfix null client relays to Mailjet with
+  #   the same shared secret as athena, so its mail never depends on athena.
   # - mac relays to athena over the tailnet by MagicDNS name
   #   (`relayhost = [athena.tail297af1.ts.net]:25` with
   #   `smtp_host_lookup = native`: the macOS resolver answers the ts.net
