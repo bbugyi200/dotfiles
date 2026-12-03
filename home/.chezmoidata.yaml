@@ -36,13 +36,20 @@ cron:
   # still works. Overlap and dark-wake skips never mail:
   # - athena uses Mailjet (`/etc/postfix/sasl_passwd`,
   #   `relayhost = in-v3.mailjet.com:587`).
-  # - mac relays to athena over the tailnet
-  #   (`relayhost = [100.87.31.114]:25`) and rewrites the local sender with
-  #   `sender_canonical_maps = inline:{ bbugyi=bryan@bbugyi.ddns.net }`.
-  #   athena's `mynetworks` allows the Mac's /32 (`100.108.201.99/32`) and
-  #   never the whole 100.64.0.0/10 range. macOS upgrades can reset
-  #   `/etc/postfix/main.cf`; reapply with:
-  #     sudo postconf -e 'relayhost = [100.87.31.114]:25'
+  # - mac relays to athena over the tailnet by MagicDNS name
+  #   (`relayhost = [athena.tail297af1.ts.net]:25` with
+  #   `smtp_host_lookup = native`: the macOS resolver answers the ts.net
+  #   name, Postfix's own DNS lookup does not) and rewrites the local sender
+  #   with `sender_canonical_maps = inline:{ bbugyi=bryan@bbugyi.ddns.net }`.
+  #   athena's `/etc/postfix/main.cf` is rendered by `alertctl` from the
+  #   tailnet repo's `fleet/fleet.toml`: its `mynetworks` allows the Mac's
+  #   tailnet /32 (`100.108.201.99/32`) and /128, never the whole
+  #   100.64.0.0/10 range, and athena accepts port 25 only on loopback and
+  #   tailscale0. The tailnet watcher alerts (MailRelayDrift) if the Mac's
+  #   relayhost drifts. macOS upgrades can reset `/etc/postfix/main.cf`;
+  #   reapply with:
+  #     sudo postconf -e 'relayhost = [athena.tail297af1.ts.net]:25'
+  #     sudo postconf -e 'smtp_host_lookup = native'
   #     sudo postconf -e 'sender_canonical_maps = inline:{ bbugyi=bryan@bbugyi.ddns.net }'
   #     sudo scutil --set HostName Kellys-MacBook-Pro.local
   #   macOS 26 TCC blocks root writes under `/etc/postfix` from SSH unless
