@@ -389,5 +389,8 @@ if [[ -n "${TTY}" && -c "${TTY}" ]]; then
   command -v gpg-connect-agent &>/dev/null && gpg-connect-agent updatestartuptty /bye &>/dev/null
 fi
 
+# Strip aliases that invoke privileged commands in agent shells.
+source_if_exists "${HOME}/.config/zsh/agent_alias_guard.zsh"
+
 # so sourcing this file always succeeds if we get to this point...
 test 0

@@ -677,6 +677,12 @@ intercept it. `alias r='/bin/rm'` is the shorthand for this.
 it by hand — `tmp_trash_empty -n -v` to preview, `tmp_trash_empty` to purge — if you
 need the space back now.
 
+Agent shells (`SASE_AGENT`, and `CLAUDECODE` sessions too) remove every alias whose
+value runs `sudo`, `doas`, or `pkexec`. A command such as `du` can otherwise expand to
+`sudo ncdu`; non-interactive shells cannot enter a password, so this only fails and
+sends root a security notice. The guard is `~/.config/zsh/agent_alias_guard.zsh`,
+sourced at the end of `~/.zshrc`.
+
 ## Crontabs
 
 Every machine's user crontab comes from one place: the `cron:` key in
