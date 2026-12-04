@@ -4,10 +4,22 @@
 # %n keeps each alias (and its identity) on its own socket.
 # Server keepalives drop a dead master about 30–45 seconds after sleep or a
 # network change, instead of letting it stall every multiplexed Git call.
-Host github-bob github.com
+# Only the Mac multiplexes github.com (its vault remote lives there): on agent
+# hosts parallel git traffic exceeds GitHub's per-connection session limit and
+# multiplexing only adds mux_client_request_session noise. github-bob stays
+# multiplexed everywhere; both aliases keep keepalives and connect timeouts on
+# every host.
+Host github-bob
 	ControlMaster auto
 	ControlPath ~/.ssh/cm-%n-%C
 	ControlPersist 10m
+{{ if eq .chezmoi.os "darwin" }}
+Host github.com
+	ControlMaster auto
+	ControlPath ~/.ssh/cm-%n-%C
+	ControlPersist 10m
+{{ end }}
+Host github-bob github.com
 	ServerAliveInterval 15
 	ServerAliveCountMax 2
 	ConnectTimeout 10

@@ -2,7 +2,7 @@
 #!/bin/bash
 
 # tailnet.conf: {{ include "private_dot_ssh/private_tailnet.conf.tmpl" | sha256sum }}
-# github.conf: {{ include "private_dot_ssh/private_github.conf" | sha256sum }}
+# github.conf: {{ include "private_dot_ssh/private_github.conf.tmpl" | sha256sum }}
 #
 # Ensure ~/.ssh/config Include's the chezmoi-managed tailnet host blocks.
 set -euo pipefail
