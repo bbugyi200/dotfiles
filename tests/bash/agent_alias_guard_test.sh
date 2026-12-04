@@ -100,9 +100,9 @@ function test_non_agent_shell_keeps_all_aliases() {
 function test_guard_is_sourced_after_machine_local_zshrc_files() {
   local zshrc_contents guard_line post_line
   zshrc_contents="$(cat "${REPO_ROOT}/home/dot_zshrc")"
-  guard_line="$(grep -nF 'source_if_exists "${HOME}/.config/zsh/agent_alias_guard.zsh"' "${REPO_ROOT}/home/dot_zshrc" | cut -d: -f1)"
+  guard_line="$(grep -nF 'source "${HOME}/.config/zsh/agent_alias_guard.zsh"' "${REPO_ROOT}/home/dot_zshrc" | cut -d: -f1)"
   post_line="$(grep -nF 'source_if_exists "${HOME}/.zshrc.post.local"' "${REPO_ROOT}/home/dot_zshrc" | cut -d: -f1)"
 
-  assert_contains 'source_if_exists "${HOME}/.config/zsh/agent_alias_guard.zsh"' "${zshrc_contents}"
+  assert_contains 'source "${HOME}/.config/zsh/agent_alias_guard.zsh"' "${zshrc_contents}"
   assert_true test "${guard_line}" -gt "${post_line}"
 }

@@ -390,7 +390,9 @@ if [[ -n "${TTY}" && -c "${TTY}" ]]; then
 fi
 
 # Strip aliases that invoke privileged commands in agent shells.
-source_if_exists "${HOME}/.config/zsh/agent_alias_guard.zsh"
+if [[ -f "${HOME}/.config/zsh/agent_alias_guard.zsh" ]]; then
+  source "${HOME}/.config/zsh/agent_alias_guard.zsh"
+fi
 
 # so sourcing this file always succeeds if we get to this point...
 test 0
