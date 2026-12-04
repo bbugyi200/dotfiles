@@ -9,14 +9,18 @@ function _sase_agent_alias_guard() {
   zmodload zsh/parameter
 
   local alias_name alias_value
-  for alias_name in ${(k)aliases}; do
+  local -a regular_alias_names global_alias_names
+  regular_alias_names=( ${(k)aliases} )
+  global_alias_names=( ${(k)galiases} )
+
+  for alias_name in "${regular_alias_names[@]}"; do
     alias_value="${aliases[$alias_name]}"
     if [[ "${alias_value}" =~ '(^|[[:space:];|&()])(sudo|doas|pkexec)([[:space:];|&()]|$)' ]]; then
       unalias -- "${alias_name}"
     fi
   done
 
-  for alias_name in ${(k)galiases}; do
+  for alias_name in "${global_alias_names[@]}"; do
     alias_value="${galiases[$alias_name]}"
     if [[ "${alias_value}" =~ '(^|[[:space:];|&()])(sudo|doas|pkexec)([[:space:];|&()]|$)' ]]; then
       unalias -- "${alias_name}"

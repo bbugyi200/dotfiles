@@ -36,6 +36,7 @@ function run_guard_probe() {
   esac
 
   "${env_args[@]}" HOME="${TEST_HOME}" zsh -f -c '
+    zmodload zsh/parameter
     alias du="sudo ncdu --color dark"
     alias sudo="sudo -E "
     alias rrg="cat f | sudo xargs rg"
