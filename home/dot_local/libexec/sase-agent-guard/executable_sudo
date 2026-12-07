@@ -1,0 +1,27 @@
+#!/bin/sh
+
+# Refuse raw privilege commands in SASE agent shells without contacting sudo.
+_sase_agent_guard_name=${0##*/}
+_sase_agent_guard_timestamp=$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null) || _sase_agent_guard_timestamp=
+_sase_agent_guard_hostname=$(hostname 2>/dev/null) || _sase_agent_guard_hostname=unknown
+_sase_agent_guard_log_dir=${XDG_STATE_HOME:-${HOME}/.local/state}/sase-agent-guard
+_sase_agent_guard_args=$(printf '%s' "$*" | tr '\r\n' '  ' | cut -c 1-300 2>/dev/null) || _sase_agent_guard_args=
+
+if mkdir -p "${_sase_agent_guard_log_dir}" 2>/dev/null; then
+  printf '%s host=%s agent=%s pwd=%s command=%s argv=%s\n' \
+    "${_sase_agent_guard_timestamp}" \
+    "${_sase_agent_guard_hostname}" \
+    "${SASE_AGENT_NAME:-remote}" \
+    "${PWD}" \
+    "${_sase_agent_guard_name}" \
+    "${_sase_agent_guard_args}" \
+    >>"${_sase_agent_guard_log_dir}/blocked.log" 2>/dev/null || :
+fi
+
+printf '%s\n' \
+  "Raw ${_sase_agent_guard_name} is blocked in SASE agent shells." \
+  'Agent shells have no terminal for a password, and each failed attempt emails root a *** SECURITY information *** notice.' \
+  'Do not probe for passwordless sudo (sudo -n true, sudo -l, or sudo -v); assume it is unavailable on athena, apollo, and the Mac.' \
+  'For privileged work, use the /sase_sudo skill (sase sudo request). Otherwise, report the step as blocked.' \
+  >&2
+exit 1

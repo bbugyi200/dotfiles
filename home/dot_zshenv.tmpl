@@ -10,3 +10,7 @@ case ":${PATH}:" in
 esac
 export PATH
 {{ end }}
+
+if [ -f "${HOME}/.config/sh/sase_agent_sudo_guard.sh" ]; then
+  . "${HOME}/.config/sh/sase_agent_sudo_guard.sh"
+fi

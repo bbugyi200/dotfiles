@@ -681,7 +681,13 @@ Agent shells (`SASE_AGENT`, and `CLAUDECODE` sessions too) remove every alias wh
 value runs `sudo`, `doas`, or `pkexec`. A command such as `du` can otherwise expand to
 `sudo ncdu`; non-interactive shells cannot enter a password, so this only fails and
 sends root a security notice. The guard is `~/.config/zsh/agent_alias_guard.zsh`,
-sourced at the end of `~/.zshrc`.
+sourced at the end of `~/.zshrc`. A PATH shim at
+`~/.local/libexec/sase-agent-guard/sudo` also refuses raw `sudo`, `doas`, and `pkexec`
+in shells marked by `SASE_AGENT`, `LC_SASE_AGENT`, or `CLAUDECODE`. Tailnet SSH forwards
+the `LC_SASE_AGENT` marker so remote agent shells activate the same guard. Refused
+commands are recorded in `~/.local/state/sase-agent-guard/blocked.log` (or under
+`$XDG_STATE_HOME`). The reviewed `sase sudo` path calls `/usr/bin/sudo` by absolute path
+and is unaffected. A human in an agent-spawned shell can still type `/usr/bin/sudo`.
 
 ## Crontabs
 

@@ -169,6 +169,8 @@ cron:
     mac: [Kellys-MacBook-Pro]
   env:
     MAILTO: someone@example.com
+    # Keep fallback assertions hermetic on hosts with a system sendmail.
+    CRONRUN_SENDMAIL: /nonexistent/sendmail
   jobs:
     - name: nightly
       machines: [athena]
@@ -291,13 +293,14 @@ function test_apply_converges_a_target_with_no_prior_cronctl() {
 
   assert_same "0" "${RC}"
   assert_contains "cronctl apply: ${CRON_REV} (origin's HEAD) to mac" "$(cat "${OUT_FILE}")"
-  assert_matches "mac +in_sync +${CRON_REV:0:12} +cronctl sync: mac: inserted the managed block at the top \(6 lines\); removed 1 retire line" \
+  assert_matches "mac +in_sync +${CRON_REV:0:12} +cronctl sync: mac: inserted the managed block at the top \(7 lines\); removed 1 retire line" \
     "$(cat "${OUT_FILE}")"
   assert_contains "cronctl apply: 1 in_sync" "$(cat "${OUT_FILE}")"
   # The sweep line nests the renderer's '\'' quoting inside the test's own.
   # shellcheck disable=SC1003
   assert_same "$(printf '%s\n' \
     '# BEGIN chezmoi-cron (machine: mac; source: cron: in home/.chezmoidata.yaml; manage with cronctl)' \
+    'CRONRUN_SENDMAIL=/nonexistent/sendmail' \
     'MAILTO=someone@example.com' \
     '@hourly "$HOME/bin/cronrun" hourly '\''echo hourly'\''' \
     '*/15 * * * * "$HOME/bin/cronrun" sweep '\''echo "it'\''\'\'''\''s $(date +\%Y) MAILTO=$MAILTO SHELL=$SHELL"; exit 3'\''' \
@@ -584,8 +587,9 @@ cronctl diff mac: the live crontab on Kellys-MacBook-Pro vs the block from the l
 the live crontab has no managed block yet; sync would insert it at the top
 --- block (live on mac)
 +++ block (desired)
-@@ -0,0 +1,6 @@
+@@ -0,0 +1,7 @@
 +# BEGIN chezmoi-cron (machine: mac; source: cron: in home/.chezmoidata.yaml; manage with cronctl)
++CRONRUN_SENDMAIL=/nonexistent/sendmail
 +MAILTO=someone@example.com
 +@hourly "\$HOME/bin/cronrun" hourly 'echo hourly'
 +*/15 * * * * "\$HOME/bin/cronrun" sweep 'echo "it'\\''s \$(date +\\%Y) MAILTO=\$MAILTO SHELL=\$SHELL"; exit 3'

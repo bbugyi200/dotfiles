@@ -394,5 +394,10 @@ if [[ -f "${HOME}/.config/zsh/agent_alias_guard.zsh" ]]; then
   source "${HOME}/.config/zsh/agent_alias_guard.zsh"
 fi
 
+# Keep the raw privilege shim first after startup tools adjust PATH.
+if [[ -f "${HOME}/.config/sh/sase_agent_sudo_guard.sh" ]]; then
+  source "${HOME}/.config/sh/sase_agent_sudo_guard.sh"
+fi
+
 # so sourcing this file always succeeds if we get to this point...
 test 0

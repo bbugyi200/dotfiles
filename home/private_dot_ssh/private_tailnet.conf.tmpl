@@ -5,20 +5,24 @@ Host athena
   HostName athena.tail297af1.ts.net
   User bryan
   Port 34857
+  SendEnv LC_SASE_AGENT
 
 Host apollo
   HostName apollo.tail297af1.ts.net
   User bryan
+  SendEnv LC_SASE_AGENT
 
 Host apollo-do
   HostName 159.223.165.54
   User bryan
+  SendEnv LC_SASE_AGENT
 
 Host mac
   HostName kellys-macbook-pro.tail297af1.ts.net
   User bbugyi
   IdentityFile ~/.ssh/id_rsa
   IdentitiesOnly yes
+  SendEnv LC_SASE_AGENT
 {{ if eq .chezmoi.hostname "apollo" }}
 # Use Apollo's own GitHub identity, even with a forwarded ssh-agent.
 Host github.com
