@@ -107,3 +107,13 @@ cron:
       schedule: "*/5 * * * *"
       description: Run Bob's due background work in one ordered pass
       command: bob tick
+    # apollo
+    - name: apollo-disk-sweep
+      machines: [apollo]
+      schedule: "41 * * * *"
+      description: >-
+        Hourly guarded sweep of unowned build output, idle /tmp scratch, old agent
+        transcripts, and tool caches (tailnet hosts/apollo/disk-sweep)
+      command: >-
+        nice -n 19 ionice -c 3 python3 -I
+        "$HOME/.local/libexec/apollo-disk-sweep/apollo-disk-sweep" --apply
