@@ -218,6 +218,9 @@ relations:
 # builds ignore unknown `capture` keys, so this is safe on every host.
 capture:
   clipboard_history: alfred
+  # Command-Shift-Return copies this string per new task (`bob capture -y`).
+  # Same grammar as copy.templates. Older bob builds ignore this key.
+  copy_template: "the ^{block_id} task in the {path} file"
   # Type leads: accepting one of these types from the Capture panel's # menu
   # at the start of an empty new task also types its lead, so `#f` ⇥ gives
   # `#fix Fix ▌`. Backspace or ⌘Z right away removes just the lead; ⌃↩
