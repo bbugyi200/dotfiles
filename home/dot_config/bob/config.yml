@@ -227,6 +227,7 @@ capture:
     FIX: Fix
     PLAN: Plan
     READ: Read
+    TEST: E2E test
     WRITE: Write
 
 # Obsidian Cmd+Y Copy card (bob-navigation-hotkeys; docs/copy-card.md in
@@ -292,12 +293,16 @@ stats:
 # capture, bob plan, and the ledger mark it. Colors are palette slots (blue, orange,
 # aqua, yellow, magenta, green, violet, red) or auto; they win over
 # `bob themes color` pins. Colors were picked so the themes that share the most days
-# sit in different hue families.
+# sit in different hue families. All eight palette slots are now taken (PLAN stays
+# muted as exempt), so the next colored type shares a hue. ARCH is a trial until about
+# 2027-01-08; if unused, `bob types rename ARCH BUILD` folds it back in one commit.
 types:
+  ARCH: orange # reshape how it works, not what it does: unify, consolidate, migrate, split
   BUILD: yellow
   CHORE: magenta
   FIX: red
   MEET: blue
   PLAN: auto
   READ: green
+  TEST: aqua # verify shipped behavior by hand: E2E, acceptance, bug bash
   WRITE: violet
