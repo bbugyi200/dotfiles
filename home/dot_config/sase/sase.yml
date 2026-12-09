@@ -238,7 +238,7 @@ ace:
     wb: |-
       %wait(bead=#{project}-$1)
     work: |-
-      Can you help me complete the work associated with $1? $2
+      Can you help me complete the work associated with $1? #plan %m:@xlarge $2
     x: "macro"
     xm: |-
       macro memory
