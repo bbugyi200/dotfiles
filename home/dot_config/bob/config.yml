@@ -250,7 +250,8 @@ copy:
 # the session. `{ open_up_to: N }` opens a cabinet on its first paint in a
 # session iff its header count is 1..N, and the choice holds for that session.
 # Unknown counts stay closed. The most specific entry wins, and a matched rule
-# is final. Never use `all: { all: ... }`. bob-cli ignores this block.
+# is final. Track Cards ignore `all:` rules for Records and Tracks, so they
+# need an explicit `track:` rule. Never use `all: { all: ... }`. bob-cli ignores this block.
 cabinets:
   all:
     areas: { open_up_to: 5 }
@@ -261,6 +262,8 @@ cabinets:
     records: { open_up_to: 5 }
   album:
     schema: open # Bryan's existing choice, unchanged
+  track:
+    tracks: { open_up_to: 29 } # Track Cards: open unless the field lists 30+ tracks
 
 # `bob plugins sync` deploys only these plugin ids. Add a new bob-plugins
 # plugin here before running the sync, or the sync skips it (and refuses it
