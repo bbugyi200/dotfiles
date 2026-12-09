@@ -259,7 +259,6 @@ cabinets:
     notebooks: { open_up_to: 5 }
     albums: { open_up_to: 5 }
     prose: { open_up_to: 5 }
-    records: { open_up_to: 5 }
   album:
     schema: open # Bryan's existing choice, unchanged
   track:
