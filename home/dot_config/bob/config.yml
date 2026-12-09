@@ -261,6 +261,8 @@ cabinets:
     prose: { open_up_to: 5 }
   album:
     schema: open # Bryan's existing choice, unchanged
+  record:
+    links: { open_up_to: 10 } # counts displayed, deduplicated rows
   track:
     tracks: { open_up_to: 29 } # Track Cards: open unless the field lists 30+ tracks
 
