@@ -244,16 +244,26 @@ capture:
   # Route scopes: at an item's leading or trailing route slot, `@1` opens a
   # route menu of albums only (accepting one types `dir/` and opens the record
   # menu), `@2` of notebooks only, and `@3` of prose notes only (accepting one
-  # types `stem#` and opens the section menu). `.1z` works too: at an empty
-  # item start `.` types `@` first. `@10`, `@2024`, and `@10:00` stay
+  # types `stem#` and opens the section menu). `@4`–`@7` narrow to task homes,
+  # 4|5 by role and 6|7 by type: `@4` leaf projects (projects that report
+  # under another project, usually the short-focus ones), `@5` root notes
+  # (areas and root projects, the homes Bob reports by), `@6` every open
+  # project, and `@7` every area, inboxes included. `.1z` works too: at an
+  # empty item start `.` types `@` first. `@10`, `@2024`, and `@10:00` stay
   # ordinary. With `route_scope_expand: unique`, a query that matches exactly
-  # one scoped stem expands to it (`@1z` → `@sase_blog_zettel/`); an
-  # unresolved scope refuses to capture. Older bob builds ignore these keys
+  # one scoped stem expands to it (`@1z` → `@sase_blog_zettel/`, `@7c` →
+  # `@cash`); an unresolved scope refuses to capture. Older bob builds ignore
+  # these keys, and a build that predates a kind skips it, leaving `@4foo` an
+  # ordinary route that can create `4foo.md`: update bob on every host first
   # (bob-cli docs/capture.md).
   route_scopes:
     1: album
     2: notebook
     3: prose
+    4: leaf
+    5: root
+    6: project
+    7: area
   route_scope_expand: unique
 
 # Obsidian Cmd+Y Copy card (bob-navigation-hotkeys; docs/copy-card.md in
