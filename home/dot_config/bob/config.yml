@@ -233,6 +233,13 @@ capture:
     READ: Read
     TEST: E2E test
     WRITE: Write
+  # Type accelerators: one letter of the type's name that expands it in the
+  # `#`, `=`, and `x=` menus, beating ordinary prefixes (`#c` → CHORE even with
+  # CLEAN configured; `#l` → CLEAN). Older bob builds ignore this key
+  # (bob-cli docs/capture.md).
+  type_accelerators:
+    CHORE: c
+    CLEAN: l
 
 # Obsidian Cmd+Y Copy card (bob-navigation-hotkeys; docs/copy-card.md in
 # bob-plugins). bob-cli ignores this block. Variables are the card's row labels:
@@ -303,12 +310,13 @@ stats:
 # aqua, yellow, magenta, green, violet, red) or auto; they win over
 # `bob themes color` pins. Colors were picked so the themes that share the most days
 # sit in different hue families. All eight palette slots are now taken (PLAN stays
-# muted as exempt), so the next colored type shares a hue. ARCH is a trial until about
-# 2027-01-08; if unused, `bob types rename ARCH BUILD` folds it back in one commit.
+# muted as exempt), so the next colored type shares a hue. CLEAN (renamed from ARCH on
+# 2026-12-10) is a trial until about 2027-01-08; if unused, `bob types rename CLEAN BUILD`
+# folds it back in one commit.
 types:
-  ARCH: orange # reshape how it works, not what it does: unify, consolidate, migrate, split
   BUILD: yellow
   CHORE: magenta
+  CLEAN: orange # reshape how it works, not what it does: unify, consolidate, migrate, split
   FIX: red
   MEET: blue
   PLAN: auto
