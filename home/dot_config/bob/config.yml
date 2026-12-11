@@ -50,7 +50,9 @@ properties:
 
 # Agent-signed record notes: the first listed variable that is set names
 # the agent in a dated record note's lead. Its value is written into the
-# vault. Bob ships this list empty. Older bob builds ignore this block.
+# vault after this host's label (apollo.research.91.grk), since SASE agent
+# names are unique only per machine. Bob ships this list empty. Older bob
+# builds ignore this block.
 # `env -u SASE_AGENT_NAME -u AI_AGENT bob …` writes one command unsigned.
 # See "Agent-signed notes" in bob-cli docs/records.md.
 agent:
