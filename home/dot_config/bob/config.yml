@@ -48,6 +48,16 @@ properties:
         min_days: 101
         max_days: 365
 
+# Agent-signed record notes: the first listed variable that is set names
+# the agent in a dated record note's lead. Its value is written into the
+# vault. Bob ships this list empty. Older bob builds ignore this block.
+# `env -u SASE_AGENT_NAME -u AI_AGENT bob …` writes one command unsigned.
+# See "Agent-signed notes" in bob-cli docs/records.md.
+agent:
+  name_env:
+    - SASE_AGENT_NAME # per-run name, e.g. research.91.grk
+    - AI_AGENT # tool name for agents run outside SASE
+
 highlights:
   # Each host drains its own xlib/ with bob ref scan --intake-only.
   # `bob ref create --listen` (and `clip --listen`) narrates the target with

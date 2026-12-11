@@ -9,6 +9,11 @@ description: Bob vault note conventions, git sync, and recovery runbooks.
 `~/bob/` is Bryan's Obsidian vault ("my notes"); zorg is retired. New Markdown notes
 must include a `parent` frontmatter field linking to another Markdown note in the vault.
 
+Agents add notes to album records only through `bob records update -n`,
+`bob records new`, or `bob capture`, never by editing record files directly: bob signs
+an agent's note lead with its name (`agent.name_env` in the bob config), and a direct
+edit bypasses that signature.
+
 - **Sync:** `bob vault-sync` reconciles the vault with its Git remote across athena,
   apollo, and the MacBook. Inspect the last run with `bob vault-sync status --json`.
 - **Automation:** athena/apollo use the user service `bob-vault-sync.service`; the
