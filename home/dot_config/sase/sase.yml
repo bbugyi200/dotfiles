@@ -15,9 +15,9 @@ artifact_refs:
       - name: screencasts
         path: ~/tmp/screencasts
         path_globs: ["*.mp4", ".sheets/*.jpg"]
-# bob-sase (https://github.com/bobs-org/bob-sase) names the SASE agent working on a Bob
-# task. It installs as an editable plugin from ~/projects/github/bobs-org/bob-sase;
-# chezmoi links that checkout into ~/projects/github/sase-org/ so `acei --with bob-sase`
+# sase-bob (https://github.com/bobs-org/sase-bob) names the SASE agent working on a Bob
+# task. It installs as an editable plugin from ~/projects/github/bobs-org/sase-bob;
+# chezmoi links that checkout into ~/projects/github/sase-org/ so `acei --with sase-bob`
 # finds it the way it finds the other plugin checkouts. These lists replace the plugin's
 # defaults; they do not append.
 bob_sase:
