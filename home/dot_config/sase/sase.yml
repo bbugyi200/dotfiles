@@ -191,7 +191,7 @@ ace:
     rs: |-
       #research_swarm:: $1
     rsa: |-
-      #research_swarm(lead_model=claude-fable-5,gemini=true,grok=true,muse=true,image=true,image_model=gpt-6-astra,codex_model=gpt-6-astra):: $1
+      #research_swarm(lead_model=claude-fable-5,gemini=true,grok=true,muse=true,image=true,image_model=codex/gpt-6.3-astra,codex_model=codex/gpt-6.3-astra):: $1
     s: |-
       #{project}
     sa: "sase agent"
@@ -264,8 +264,8 @@ llm_provider:
   default_effort: xhigh
   model_aliases:
     custom:
-      sol_or_grok:
-        model: "codex/gpt-5.6-sol@xhigh || grok/grok-4.6@xhigh"
+      astra_or_grok:
+        model: "codex/gpt-6.3-astra@xhigh || grok/grok-4.6@xhigh"
         description: "Primary independent research-swarm researcher."
         bucket: researchers
       opus_or_grok:
@@ -314,7 +314,7 @@ macros:
       "I want you to lead the design on this one. Make sure you design this feature so
       it is intuitive, reliable, and (last but not least) beautiful!"
   codex3: "gpt-5.3-codex"
-  codex: "gpt-5.6-sol"
+  codex: "codex/gpt-6.3-astra"
   if_so_plan: |-
     If so, use your /sase_plan skill to plan the appropriate changes.
   m_agy: "%model:agy/gemini-3.7-flash-high"
