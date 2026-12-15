@@ -33,6 +33,7 @@ lib/poseidon_cache.sh
 {{ end }}
 {{ if and (ne .chezmoi.hostname "athena") (ne .chezmoi.hostname "apollo") (ne .chezmoi.hostname "Kellys-MacBook-Pro") }}
 .ssh/tailnet.conf
+projects/github/sase-org/bob-sase
 {{ end }}
 {{ if and (ne .chezmoi.hostname "athena") (ne .chezmoi.hostname "apollo") }}
 bin/whisper_run
