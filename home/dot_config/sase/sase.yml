@@ -1,5 +1,7 @@
 timezone: "America/New_York"
 use_chezmoi: true
+escalation:
+  strand_chop_enabled: true
 artifacts:
   retention:
     enabled: true
