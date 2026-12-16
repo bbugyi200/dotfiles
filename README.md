@@ -5,14 +5,24 @@
 
 [chezmoi]: https://www.chezmoi.io
 
+## Related research
+
+The
+[dotfiles collection in the public research index](https://github.com/bbugyi200/dev--research/blob/main/202612/public_repositories.md#bbugyi200dotfiles)
+gathers design background for the features here. Topics without a dedicated section
+include
+[background usage polling](https://github.com/bbugyi200/dev--research/blob/main/202612/usage_probe_scope.md)
+and
+[editor processes that survive an update](https://github.com/bbugyi200/dev--research/blob/main/202611/editor_language_server_updates.md).
+
 ## SSH clipboard
 
 On athena and apollo, remote copies in tmux go through the local tmux buffer and OSC 52
 to the attached terminal. Use xc to copy, xp to read the Mac clipboard over SSH, and
 clip2mac to push the last remote tmux copy manually. X11 forwarding is opt-in for GUI
 apps with BAS_X11=1 bas athena. Run ssh_clip_doctor in a broken pane before restarting
-anything. See the
-[tailnet SSH clipboard runbook](https://github.com/bbugyi200/tailnet/blob/main/mac/ssh-clipboard-2026-11.md).
+anything. For design background, see the
+[SSH clipboard research](https://github.com/bbugyi200/dev--research/blob/main/202611/mac_ssh_clipboard_xquartz_pbproxy/mac_ssh_clipboard_xquartz_pbproxy.md).
 
 ## DigitalOcean doctl on athena
 
@@ -30,7 +40,10 @@ apollo, default model `large-v3-turbo`). The monthly `run_onchange_install_video
 installer keeps `yt-dlp`, Whisper, and PySceneDetect current via `uv tool`; system
 packages (ffmpeg, tesseract, mediainfo, exiftool, mkvtoolnix, auto-editor) come from
 reviewed `/sase_sudo` requests. Both hosts get the extras (PySceneDetect and
-auto-editor); apollo also gets ffmpeg and tesseract, which athena already had.
+auto-editor); apollo also gets ffmpeg and tesseract, which athena already had. For
+background on inspecting a clip with metadata, contact sheets, OCR, and transcription,
+see the
+[video tooling study](https://github.com/bbugyi200/dev--research/blob/main/202611/agent_video_tooling.md).
 
 ## Bob Mac Capture cutover
 
@@ -117,6 +130,9 @@ apollo/athena/clipboard path as a plain capture. The success notification gains 
 suffix, for example
 `Path copied: ~/tmp/screenshots/20261201_153012.png · 2 marks · 1 redaction`.
 
+For design background on annotation and verified export, see
+[Optional screenshot annotation and safe export](https://github.com/bbugyi200/dev--research/blob/main/202612/sshot_annotation/sshot_annotation.md).
+
 Files and staging: annotation captures stage privately under
 `~/tmp/screenshots/.staging/` (mode 0700) and the public name is claimed at ship time,
 so drafts stay invisible and published bytes are never replaced. Files older than 24 h
@@ -130,6 +146,10 @@ h and the notification says so. To retry by hand, ship the kept pair explicitly:
 macscrot --ship ~/tmp/screenshots/.staging/ID.png \
   --marks ~/tmp/screenshots/.staging/ID.marks.json
 ```
+
+The
+[reader-perspective study](https://github.com/bbugyi200/dev--research/blob/main/202612/screenshot_annotation__mus.md)
+checks what the recipient retrieves, including a scaled preview.
 
 ## Region screen recording
 
@@ -198,7 +218,9 @@ clips. If passwords are routinely typed in clips, flip `KEYS_DEFAULT` to `"chord
 
 The exact keys that were shown also ship inside the MP4 as a `Keystrokes` subtitle
 track. It contains only what the overlay showed, and `#svid` surfaces it as a
-`Keystrokes:` WebVTT file.
+`Keystrokes:` WebVTT file. For design background on the overlay's recording scope and
+privacy rules, see the
+[keystroke overlay study](https://github.com/bbugyi200/dev--research/blob/main/202611/macrec_keystroke_overlay/macrec_keystroke_overlay.md).
 
 Clips land at `~/tmp/screencasts/YYYYMMDD_HHMMSS.mp4` on the Mac, apollo, and athena.
 Apollo is skipped below 5 GiB free and pruned to at most 2 GiB of clips. Agents fetch
@@ -223,10 +245,9 @@ A failed upload leaves `⚠ rec` in the menu bar with Retry, Reveal, Show Log, a
 Dismiss. Dismiss records `macrec ack ID dismissed`, so that failure stays resolved
 across status refreshes and Hammerspoon restarts. `macrec doctor` probe sessions are
 self-tests: they never draw recording chrome, notify, or count as failed or orphaned
-recordings, and `macrec retry`/`recover` skip them when picking the newest session.
-
-See the
-[tailnet screen recording runbook](https://github.com/bbugyi200/tailnet/blob/main/mac/screen-recording-2026-11.md).
+recordings, and `macrec retry`/`recover` skip them when picking the newest session. For
+design background on recorder lifetime, recovery, and delivery, see
+[Region recording from a single shortcut](https://github.com/bbugyi200/dev--research/blob/main/202611/region_recording_keymap/region_recording_keymap.md).
 
 ## Pomodoro menu bar
 
@@ -495,7 +516,9 @@ portal (`sign-in required?` in the header); a timeout, connect failure, or DNS f
 is `fail`. The handshake time (`time_connect − time_namelookup`) is the web RTT,
 comparable to a ping RTT, so `✓ 2.1s` means the same thing on either channel. A verdict
 stays current for 15 s, and an in-flight `check=` token lets the last verdict stand
-until the next one lands so a re-check never opens a gap that would flash the pill.
+until the next one lands so a re-check never opens a gap that would flash the pill. For
+design background on why a working browser can coexist with zero ping replies, see
+[Why a working browser can coexist with zero ping replies](https://github.com/bbugyi200/dev--research/blob/main/202611/tmux_ping_false_offline/tmux_ping_false_offline.md).
 
 ### Traffic
 
@@ -611,7 +634,9 @@ battery, `present: false`, or a bad percent), the script prints nothing and thos
 stay exactly as they are.
 
 Fonts: kitty 0.36 and later bundles the glyphs (`SymbolsNerdFontMono`), so nothing needs
-installing on the Mac; any other terminal needs a Nerd Font v3.
+installing on the Mac; any other terminal needs a Nerd Font v3. The
+[tmux roost segment](#tmux-roost) is another example of a status display with a separate
+service-owned data source.
 
 ### Troubleshooting
 
@@ -627,12 +652,18 @@ tmux source-file ~/.config/tmux/tmux.conf
 
 ## tmux roost
 
-During a [roost](https://github.com/bbugyi200/roost) closed-lid session, the Mac's tmux
-status bar shows a bird glyph and the time left between `mem` and the battery, so the
-right side reads `… cpu 54% mem 86% 󱗆 1:42 󰂀 72%`. `~/bin/tmux_roost` reads the one-line
-status that roost's daemon rewrites every 5 s at `/var/run/roost/status` (`off`, or
+During a [Roost closed-lid session](https://github.com/bbugyi200/roost) (see the
+[bounded-session overview](https://github.com/bbugyi200/dev--research/blob/main/202611/mac_closed_lid_awake_sessions/mac_closed_lid_awake_sessions.md)),
+the Mac's tmux status bar shows a bird glyph and the time left between `mem` and the
+battery, so the right side reads `… cpu 54% mem 86% 󱗆 1:42 󰂀 72%`. `~/bin/tmux_roost`
+reads the one-line status that roost's daemon rewrites every 5 s at
+`/var/run/roost/status` (`off`, or
 `on <remaining_s> <ends_at_epoch> <normal|ending|problem>`) and prints nothing when
 there is no session, roost is not installed, or the line does not parse.
+
+The
+[shared monitoring interface study](https://github.com/bbugyi200/dev--research/blob/main/202612/public_monitoring_interfaces/public_monitoring_interfaces.md)
+explains the boundary between the daemon's status and this display.
 
 | State      | Meaning                              | tmux (exact)                                      |
 | ---------- | ------------------------------------ | ------------------------------------------------- |
