@@ -60,6 +60,10 @@ agent:
     - SASE_AGENT_NAME # per-run name, e.g. research.91.grk
     - AI_AGENT # tool name for agents run outside SASE
 
+agents:
+  # The one host whose dispatch-origin bob writes are accepted (docs/agents.md#writer-pin).
+  writer: athena
+
 highlights:
   # Each host drains its own xlib/ with bob ref scan --intake-only.
   # `bob ref create --listen` (and `clip --listen`) narrates the target with
