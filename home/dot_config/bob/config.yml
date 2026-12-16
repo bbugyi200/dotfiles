@@ -277,6 +277,21 @@ capture:
     6: project
     7: area
   route_scope_expand: unique
+  # Tags the %o:<tag> capture directive can write (docs/capture.md "Tags").
+  # Order here is the %o: menu order. Names omit '#'; quote "off"/"on" for
+  # YAML 1.1 readers. `accelerator` claims one letter of the name for instant
+  # expansion even when another tag shares the prefix. The built-ins (agent,
+  # agent_plan, agent_research, off, on) always parse when typed; listing them
+  # sets their menu position. bob refuses tags it writes itself (task, prj,
+  # ref, …). Older bob builds ignore this key.
+  tags:
+    - tag: agent
+      accelerator: a
+    - agent_plan
+    - agent_research
+    - "off"
+    - "on"
+    - hide
 
 # Obsidian Cmd+Y Copy card (bob-navigation-hotkeys; docs/copy-card.md in
 # bob-plugins). bob-cli ignores this block. Variables are the card's row labels:
