@@ -20,6 +20,11 @@ telegram:
 
 axe:
   routines:
+    # Bob #agent dispatch tick (sase-bob): athena only.
+    bob_dispatch:
+      jobs:
+        dispatch_tick:
+          enabled: true
     run_every:
       description: |-
         Propose scheduled maintenance for configured projects once a minute
@@ -236,3 +241,10 @@ ace:
       match:
         tab: beads
       telegram: false
+
+# Bob #agent dispatch (sase-bob): athena runs the routine and is bob's
+# agents.writer.
+bob_sase:
+  dispatch_ok: [bob-cli, sase, sase-spotify, tailnet, dev]
+  dispatch:
+    enabled: true
