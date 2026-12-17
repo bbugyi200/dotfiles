@@ -31,53 +31,102 @@ STABLE_SUFFIX_RE = re.compile(r"-[0-9a-fA-F]{12}$")
 NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")
 MONTH_DIR_RE = re.compile(r"^20\d{4}$")
 EXPECTED_SCHEMA_VERSION = 1
-AGENT_RE = re.compile(r"^(?=.{1,64}$)(?=.*[A-Za-z])[A-Za-z0-9][A-Za-z0-9._@+-]*$")
+AGENT_RE = re.compile(r"^(?=.*[A-Za-z])[A-Za-z0-9][A-Za-z0-9._@+-]*\Z")
 
 
 def valid_agent(value: str) -> bool:
-    return bool(AGENT_RE.fullmatch(value.strip()))
+    return 1 <= len(value) <= 64 and bool(AGENT_RE.fullmatch(value))
 
 
 def valid_agent_url(value: str) -> bool:
-    if not value or any(c.isspace() or ord(c) < 32 or c == "\\" for c in value):
+    if not value or any(
+        c.isspace()
+        or ord(c) < 32
+        or ord(c) == 0x7F
+        or 0x80 <= ord(c) <= 0x9F
+        or c == "\\"
+        for c in value
+    ):
         return False
-    if re.search(r"%(?![0-9A-Fa-f]{2})", value) or re.search(r"[\u202a-\u202e\u2066-\u2069]", value):
+    if re.search(r"%(?![0-9A-Fa-f]{2})", value) or re.search(
+        r"[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]", value
+    ):
         return False
     try:
         parsed = urlsplit(value)
-        return parsed.scheme in ("http", "https") and bool(parsed.hostname) and parsed.username is None and parsed.password is None
+        return (
+            parsed.scheme in ("http", "https")
+            and bool(parsed.hostname)
+            and "@" not in parsed.netloc
+            and parsed.username is None
+            and parsed.password is None
+        )
     except ValueError:
         return False
 
 
 def producer_metadata() -> tuple[str | None, str | None]:
-    name = os.environ.get("SASE_FILE_HOOK_AGENT", "").strip()
-    url = os.environ.get("SASE_FILE_HOOK_AGENT_URL", "").strip()
+    name = os.environ.get("SASE_FILE_HOOK_AGENT", "").strip(" ")
+    url = os.environ.get("SASE_FILE_HOOK_AGENT_URL", "").strip(" ")
     if not valid_agent(name):
         return None, None
     return name, url if valid_agent_url(url) else None
 
 
+def supports_agent_flags(help_text: str) -> bool:
+    return all(
+        re.search(pattern, help_text)
+        for pattern in (
+            r"(?<!\S)-g(?=[,\s=]|$)",
+            r"(?<!\S)--agent(?=[,\s=]|$)",
+            r"(?<!\S)-u(?=[,\s=]|$)",
+            r"(?<!\S)--agent-url(?=[,\s=]|$)",
+        )
+    )
+
+
 def create_with_metadata(bob_bin: str, target: str, name: str, project: str, force_args: list[str]) -> int:
     agent, agent_url = producer_metadata()
     if agent:
-        sibling = Path(target).with_name(stable_stem_for(Path(target).name) + "__final.md")
+        target_path = Path(target)
+        stable = stable_stem_for(target_path.name)
+        siblings = [target_path.with_name(target_path.stem + "__final.md")]
+        if stable is not None:
+            siblings.append(target_path.with_name(stable + "__final.md"))
         match = re.fullmatch(r"research\.([^.]+)\.linker", agent)
-        if match and sibling.is_file():
+        if match and any(sibling.is_file() for sibling in siblings):
             lead = f"research.{match.group(1)}.final"
             try:
-                result = subprocess.run(["sase", "agent", "url", lead, "--cwd", str(Path(target).parent)], capture_output=True, text=True, timeout=3, check=False)
-                candidate = result.stdout.strip()
-                if result.returncode == 0 and "\n" not in candidate and valid_agent_url(candidate) and urlsplit(candidate).scheme == "https":
+                result = subprocess.run(
+                    ["sase", "agent", "url", lead, "--cwd", str(target_path.parent)],
+                    capture_output=True,
+                    text=True,
+                    timeout=3,
+                    check=False,
+                )
+                lines = result.stdout.splitlines()
+                candidate = lines[0].strip(" ") if len(lines) == 1 else ""
+                if (
+                    result.returncode == 0
+                    and candidate
+                    and valid_agent_url(candidate)
+                    and urlsplit(candidate).scheme == "https"
+                ):
                     agent, agent_url = lead, candidate
             except (OSError, subprocess.TimeoutExpired):
                 pass
     optional: list[str] = []
     if agent:
         try:
-            help_result = subprocess.run([bob_bin, "ref", "create", "--help"], capture_output=True, text=True, timeout=2, check=False)
+            help_result = subprocess.run(
+                [bob_bin, "ref", "create", "--help"],
+                capture_output=True,
+                text=True,
+                timeout=2,
+                check=False,
+            )
             help_text = help_result.stdout + help_result.stderr
-            if "-g" in help_text and "-u" in help_text:
+            if help_result.returncode == 0 and supports_agent_flags(help_text):
                 optional = ["-g", agent]
                 if agent_url:
                     optional += ["-u", agent_url]

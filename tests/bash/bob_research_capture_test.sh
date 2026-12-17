@@ -15,10 +15,13 @@ function set_up() {
   FIXTURES_DIR="${TEST_TMP}/fixtures"
   CALLS_FILE="${TEST_TMP}/bob-create-calls.jsonl"
   SHOW_LOG="${TEST_TMP}/bob-show-queries.log"
+  SASE_CALLS_FILE="${TEST_TMP}/sase-calls.jsonl"
   mkdir -p "${FAKE_BIN}" "${REPORTS_DIR}" "${FIXTURES_DIR}"
   : >"${CALLS_FILE}"
   : >"${SHOW_LOG}"
+  : >"${SASE_CALLS_FILE}"
   write_fake_bob
+  write_fake_sase
 }
 
 function tear_down() {
@@ -43,8 +46,15 @@ if [[ "$1" == "ref" && "$2" == "show" ]]; then
   printf '{"ok": false, "schema_version": 1, "command": "ref show", "error": {"code": "unknown_reference", "message": "no reference note matches %s"}}\n' "$query"
   exit 1
 elif [[ "$1" == "ref" && "$2" == "create" && "$3" == "--help" ]]; then
-  printf '%s\n' '  -g <AGENT>  -u <AGENT_URL>'
-  exit 0
+  if [[ -n "${BOB_HELP_SLEEP:-}" ]]; then
+    sleep "${BOB_HELP_SLEEP}"
+  fi
+  if [[ -n "${BOB_HELP_TEXT:-}" ]]; then
+    printf '%s\n' "${BOB_HELP_TEXT}"
+  else
+    printf 'Create a Highlights-ready PDF\n  -g, --agent <NAME>\n  -u, --agent-url <URL>\n'
+  fi
+  exit "${BOB_HELP_EXIT:-0}"
 elif [[ "$1" == "ref" && "$2" == "create" ]]; then
   shift 2
   python3 -c 'import json,os,sys; open(os.environ["CALLS_FILE"],"a").write(json.dumps(sys.argv[1:])+"\n")' "$@"
@@ -55,6 +65,24 @@ else
 fi
 FAKEEOF
   chmod +x "${FAKE_BIN}/bob"
+}
+
+function write_fake_sase() {
+  cat >"${FAKE_BIN}/sase" <<'FAKEEOF'
+#!/bin/bash
+SASE_CALLS_FILE="${SASE_CALLS_FILE:?}"
+python3 -c 'import json,os,sys; open(os.environ["SASE_CALLS_FILE"],"a").write(json.dumps(sys.argv[1:])+"\n")' "$@"
+if [[ -n "${SASE_SLEEP:-}" ]]; then
+  sleep "${SASE_SLEEP}"
+fi
+if [[ -n "${SASE_STDOUT:-}" ]]; then
+  printf '%s\n' "${SASE_STDOUT}"
+elif [[ -n "${SASE_RAW_STDOUT:-}" ]]; then
+  printf '%b' "${SASE_RAW_STDOUT}"
+fi
+exit "${SASE_EXIT:-0}"
+FAKEEOF
+  chmod +x "${FAKE_BIN}/sase"
 }
 
 function write_report() {
@@ -71,10 +99,20 @@ function run_capture() {
     BOB_SHOW_FIXTURES="${FIXTURES_DIR}" \
     CALLS_FILE="${CALLS_FILE}" \
     SHOW_LOG="${SHOW_LOG}" \
+    SASE_CALLS_FILE="${SASE_CALLS_FILE}" \
     SASE_FILE_HOOK_PROJECT="${HOOK_PROJECT-test-project}" \
     SASE_FILE_HOOK_AGENT="${HOOK_AGENT-}" \
     SASE_FILE_HOOK_AGENT_URL="${HOOK_AGENT_URL-}" \
     python3 "${SCRIPT}" "$@"
+}
+
+function sase_call_count() {
+  if [[ ! -s "${SASE_CALLS_FILE}" ]]; then printf '0'; return; fi
+  wc -l <"${SASE_CALLS_FILE}" | tr -d '[:space:]'
+}
+
+function last_sase_json() {
+  tail -n 1 "${SASE_CALLS_FILE}"
 }
 
 function create_call_count() {
@@ -260,6 +298,7 @@ function test_optional_agent_pair_is_forwarded_and_bad_url_dropped() {
   r="$(write_report "agent-pair-ad048d84997e.md")"
   HOOK_PROJECT="proj" HOOK_AGENT="research.9n.final" HOOK_AGENT_URL="https://sase.example/agent/research.9n.final" run_capture "$r" >/dev/null 2>&1
   assert_same "0" "$?"
+  assert_same "0" "$(sase_call_count)"
   create_has_flag "-g"
   assert_same "0" "$?"
   assert_same "research.9n.final" "$(create_arg "$(last_create_json | python3 -c 'import json,sys; print(json.load(sys.stdin).index("-g")+1)')")"
@@ -271,6 +310,249 @@ function test_optional_agent_pair_is_forwarded_and_bad_url_dropped() {
   assert_same "0" "$?"
   create_has_flag "-u"
   assert_same "1" "$?"
+}
+
+function test_linker_with_final_sibling_substitutes_lead_and_https_url() {
+  local r final_url parent_dir
+  final_url="https://sase.example/agents/research.9n.final"
+
+  # 1. <target-stem>__final.md in a directory containing spaces
+  r="$(write_report "space dir/linked_report-ad048d84997e.md")"
+  parent_dir="$(dirname "$r")"
+  printf '# Final\n' >"${parent_dir}/linked_report-ad048d84997e__final.md"
+  SASE_STDOUT="$final_url" HOOK_PROJECT="proj" HOOK_AGENT="research.9n.linker" HOOK_AGENT_URL="https://sase.example/agents/research.9n.linker" run_capture "$r" >/dev/null 2>&1
+  assert_same "0" "$?"
+  assert_same "1" "$(sase_call_count)"
+  last_sase_json | python3 -c 'import json,sys; a=json.load(sys.stdin); assert a == ["agent", "url", "research.9n.final", "--cwd", sys.argv[1]], a' "$parent_dir"
+  assert_same "0" "$?"
+  assert_same "research.9n.final" "$(create_arg "$(last_create_json | python3 -c 'import json,sys; print(json.load(sys.stdin).index("-g")+1)')")"
+  assert_same "$final_url" "$(create_arg "$(last_create_json | python3 -c 'import json,sys; print(json.load(sys.stdin).index("-u")+1)')")"
+
+  # 2. <stable-stem>__final.md in a directory containing spaces
+  : >"$CALLS_FILE"
+  : >"$SASE_CALLS_FILE"
+  r="$(write_report "another dir/stable_report-ad048d84997e.md")"
+  parent_dir="$(dirname "$r")"
+  printf '# Final\n' >"${parent_dir}/stable_report__final.md"
+  SASE_STDOUT="$final_url" HOOK_PROJECT="proj" HOOK_AGENT="research.9n.linker" HOOK_AGENT_URL="https://sase.example/agents/research.9n.linker" run_capture "$r" >/dev/null 2>&1
+  assert_same "0" "$?"
+  assert_same "1" "$(sase_call_count)"
+  last_sase_json | python3 -c 'import json,sys; a=json.load(sys.stdin); assert a == ["agent", "url", "research.9n.final", "--cwd", sys.argv[1]], a' "$parent_dir"
+  assert_same "0" "$?"
+  assert_same "research.9n.final" "$(create_arg "$(last_create_json | python3 -c 'import json,sys; print(json.load(sys.stdin).index("-g")+1)')")"
+  assert_same "$final_url" "$(create_arg "$(last_create_json | python3 -c 'import json,sys; print(json.load(sys.stdin).index("-u")+1)')")"
+}
+
+function test_direct_and_missing_sibling_perform_zero_sase_lookups() {
+  local r parent_dir
+  r="$(write_report "no_lookup-ad048d84997e.md")"
+  parent_dir="$(dirname "$r")"
+  printf '# Final\n' >"${parent_dir}/no_lookup__final.md"
+
+  for pair in \
+    "research.9n.final|https://sase.example/agents/research.9n.final" \
+    "solo.1|https://sase.example/agents/solo.1"
+  do
+    : >"$CALLS_FILE"
+    : >"$SASE_CALLS_FILE"
+    local agent="${pair%%|*}"
+    local url="${pair#*|}"
+    HOOK_PROJECT="proj" HOOK_AGENT="$agent" HOOK_AGENT_URL="$url" run_capture "$r" >/dev/null 2>&1
+    assert_same "0" "$?"
+    assert_same "0" "$(sase_call_count)"
+    assert_same "$agent" "$(create_arg "$(last_create_json | python3 -c 'import json,sys; print(json.load(sys.stdin).index("-g")+1)')")"
+    assert_same "$url" "$(create_arg "$(last_create_json | python3 -c 'import json,sys; print(json.load(sys.stdin).index("-u")+1)')")"
+  done
+
+  : >"$CALLS_FILE"
+  : >"$SASE_CALLS_FILE"
+  r="$(write_report "linker_no_sibling-ad048d84997e.md")"
+  HOOK_PROJECT="proj" HOOK_AGENT="research.9n.linker" HOOK_AGENT_URL="https://sase.example/agents/research.9n.linker" run_capture "$r" >/dev/null 2>&1
+  assert_same "0" "$?"
+  assert_same "0" "$(sase_call_count)"
+  assert_same "research.9n.linker" "$(create_arg "$(last_create_json | python3 -c 'import json,sys; print(json.load(sys.stdin).index("-g")+1)')")"
+  assert_same "https://sase.example/agents/research.9n.linker" "$(create_arg "$(last_create_json | python3 -c 'import json,sys; print(json.load(sys.stdin).index("-u")+1)')")"
+}
+
+function test_sase_fallback_cases_keep_original_linker_pair() {
+  local r parent_dir linker_url
+  linker_url="https://sase.example/agents/research.9n.linker"
+  r="$(write_report "linker_fallback-ad048d84997e.md")"
+  parent_dir="$(dirname "$r")"
+  printf '# Final\n' >"${parent_dir}/linker_fallback__final.md"
+
+  # Nonzero exit, non-HTTPS URL, multi-line output, malformed URLs (spaces, bidi, bad % escape), timeout
+  for case_spec in \
+    "exit1" \
+    "http" \
+    "multiline" \
+    "spaces" \
+    "bidi" \
+    "badpct" \
+    "timeout" \
+    "missing"
+  do
+    : >"$CALLS_FILE"
+    : >"$SASE_CALLS_FILE"
+    write_fake_sase
+    case "$case_spec" in
+      exit1)
+        SASE_EXIT=1 SASE_STDOUT="https://sase.example/agents/research.9n.final" HOOK_PROJECT="proj" HOOK_AGENT="research.9n.linker" HOOK_AGENT_URL="$linker_url" run_capture "$r" >/dev/null 2>&1
+        ;;
+      http)
+        SASE_STDOUT="http://sase.example/agents/research.9n.final" HOOK_PROJECT="proj" HOOK_AGENT="research.9n.linker" HOOK_AGENT_URL="$linker_url" run_capture "$r" >/dev/null 2>&1
+        ;;
+      multiline)
+        SASE_RAW_STDOUT='https://sase.example/a\nhttps://sase.example/b\n' HOOK_PROJECT="proj" HOOK_AGENT="research.9n.linker" HOOK_AGENT_URL="$linker_url" run_capture "$r" >/dev/null 2>&1
+        ;;
+      spaces)
+        SASE_STDOUT="https://sase.example/agents/research 9n" HOOK_PROJECT="proj" HOOK_AGENT="research.9n.linker" HOOK_AGENT_URL="$linker_url" run_capture "$r" >/dev/null 2>&1
+        ;;
+      bidi)
+        SASE_STDOUT=$'https://sase.example/agents/\u202efinal' HOOK_PROJECT="proj" HOOK_AGENT="research.9n.linker" HOOK_AGENT_URL="$linker_url" run_capture "$r" >/dev/null 2>&1
+        ;;
+      badpct)
+        SASE_STDOUT="https://sase.example/agents/%zz" HOOK_PROJECT="proj" HOOK_AGENT="research.9n.linker" HOOK_AGENT_URL="$linker_url" run_capture "$r" >/dev/null 2>&1
+        ;;
+      timeout)
+        SASE_SLEEP=4 SASE_STDOUT="https://sase.example/agents/research.9n.final" HOOK_PROJECT="proj" HOOK_AGENT="research.9n.linker" HOOK_AGENT_URL="$linker_url" run_capture "$r" >/dev/null 2>&1
+        ;;
+      missing)
+        rm -f "${FAKE_BIN}/sase"
+        HOOK_PROJECT="proj" HOOK_AGENT="research.9n.linker" HOOK_AGENT_URL="$linker_url" run_capture "$r" >/dev/null 2>&1
+        ;;
+    esac
+    assert_same "0" "$?"
+    assert_same "1" "$(create_call_count)"
+    assert_same "research.9n.linker" "$(create_arg "$(last_create_json | python3 -c 'import json,sys; print(json.load(sys.stdin).index("-g")+1)')")"
+    assert_same "$linker_url" "$(create_arg "$(last_create_json | python3 -c 'import json,sys; print(json.load(sys.stdin).index("-u")+1)')")"
+  done
+}
+
+function test_invalid_producer_env_inputs_are_discarded_safely() {
+  local r
+  r="$(write_report "invalid_env-ad048d84997e.md")"
+
+  # Invalid agent inputs (leading newline, DEL, URL without agent)
+  for bad_agent in $'\nresearch.9n.final' $'research\x7f.9n' ""; do
+    : >"$CALLS_FILE"
+    HOOK_PROJECT="proj" HOOK_AGENT="$bad_agent" HOOK_AGENT_URL="https://sase.example/agents/research.9n.final" run_capture "$r" >/dev/null 2>&1
+    assert_same "0" "$?"
+    assert_same "1" "$(create_call_count)"
+    create_has_flag "-g"
+    assert_same "1" "$?"
+    create_has_flag "-u"
+    assert_same "1" "$?"
+  done
+
+  # Invalid URL inputs with valid agent drop -u while keeping -g
+  for bad_url in \
+    $'https://sase.example/\x7f' \
+    $'https://sase.example/\u0085' \
+    $'https://sase.example/\u200e' \
+    $'https://sase.example/\u202e' \
+    $'https://user@sase.example/lead' \
+    $'https://@sase.example/lead' \
+    $'\nhttps://sase.example/lead' \
+    $'\thttps://sase.example/lead'
+  do
+    : >"$CALLS_FILE"
+    HOOK_PROJECT="proj" HOOK_AGENT="research.9n.final" HOOK_AGENT_URL="$bad_url" run_capture "$r" >/dev/null 2>&1
+    assert_same "0" "$?"
+    assert_same "1" "$(create_call_count)"
+    create_has_flag "-g"
+    assert_same "0" "$?"
+    create_has_flag "-u"
+    assert_same "1" "$?"
+  done
+
+  # Surrounding ASCII spaces are trimmed cleanly
+  : >"$CALLS_FILE"
+  HOOK_PROJECT="proj" HOOK_AGENT="  research.9n.final  " HOOK_AGENT_URL="  https://sase.example/lead  " run_capture "$r" >/dev/null 2>&1
+  assert_same "0" "$?"
+  assert_same "research.9n.final" "$(create_arg "$(last_create_json | python3 -c 'import json,sys; print(json.load(sys.stdin).index("-g")+1)')")"
+  assert_same "https://sase.example/lead" "$(create_arg "$(last_create_json | python3 -c 'import json,sys; print(json.load(sys.stdin).index("-u")+1)')")"
+}
+
+function test_attribution_forwarded_across_first_overwrite_and_reread() {
+  local r
+  # First capture (-f)
+  r="$(write_report "attr_modes-ad048d84997e.md")"
+  HOOK_PROJECT="proj" HOOK_AGENT="research.9n.final" HOOK_AGENT_URL="https://sase.example/first" run_capture "$r" >/dev/null 2>&1
+  assert_same "0" "$?"
+  last_create_json | python3 -c 'import json,sys; a=json.load(sys.stdin); assert "-f" in a and a[a.index("-g")+1]=="research.9n.final" and a[a.index("-u")+1]=="https://sase.example/first", a'
+  assert_same "0" "$?"
+
+  # Overwrite (-f=overwrite)
+  : >"$CALLS_FILE"
+  write_show_row "attr_modes" "ref/chat/attr_modes.md" "ready" "ok" "0" "0" "__NONE__" "[]"
+  HOOK_PROJECT="proj" HOOK_AGENT="research.9n.final" HOOK_AGENT_URL="https://sase.example/over" run_capture "$r" >/dev/null 2>&1
+  assert_same "0" "$?"
+  last_create_json | python3 -c 'import json,sys; a=json.load(sys.stdin); assert "-f=overwrite" in a and a[a.index("-g")+1]=="research.9n.final" and a[a.index("-u")+1]=="https://sase.example/over", a'
+  assert_same "0" "$?"
+
+  # Reread (-f)
+  : >"$CALLS_FILE"
+  rm -f "$FIXTURES_DIR"/show__*.json
+  write_show_row "attr_modes" "ref/chat/attr_modes.md" "read" "ok" "2" "0" "__NONE__" "[]"
+  HOOK_PROJECT="proj" HOOK_AGENT="research.9n.final" HOOK_AGENT_URL="https://sase.example/reread" run_capture "$r" >/dev/null 2>&1
+  assert_same "0" "$?"
+  last_create_json | python3 -c 'import json,sys; a=json.load(sys.stdin); assert "-f" in a and "-f=overwrite" not in a and a[a.index("-g")+1]=="research.9n.final" and a[a.index("-u")+1]=="https://sase.example/reread", a'
+  assert_same "0" "$?"
+}
+
+function test_old_or_broken_bob_help_probes_omit_agent_flags() {
+  local r
+  r="$(write_report "old_bob_probe-ad048d84997e.md")"
+
+  # Missing flags
+  BOB_HELP_TEXT=$'Create a PDF\n  -N, --name <NAME>' HOOK_PROJECT="proj" HOOK_AGENT="research.9n.final" HOOK_AGENT_URL="https://sase.example/lead" run_capture "$r" >/dev/null 2>&1
+  assert_same "0" "$?"
+  assert_same "1" "$(create_call_count)"
+  create_has_flag "-g"; assert_same "1" "$?"
+  create_has_flag "-u"; assert_same "1" "$?"
+
+  # Short flags only without --agent / --agent-url
+  : >"$CALLS_FILE"
+  BOB_HELP_TEXT='  -g <NAME>  -u <URL>' HOOK_PROJECT="proj" HOOK_AGENT="research.9n.final" HOOK_AGENT_URL="https://sase.example/lead" run_capture "$r" >/dev/null 2>&1
+  assert_same "0" "$?"
+  assert_same "1" "$(create_call_count)"
+  create_has_flag "-g"; assert_same "1" "$?"
+  create_has_flag "-u"; assert_same "1" "$?"
+
+  # Prose containing -g/-u and similar-prefix flags
+  : >"$CALLS_FILE"
+  BOB_HELP_TEXT=$'Pass foo-g or bar-u in legacy docs; see --agent-name and --agent-url-path\n  -N, --name <NAME>' HOOK_PROJECT="proj" HOOK_AGENT="research.9n.final" HOOK_AGENT_URL="https://sase.example/lead" run_capture "$r" >/dev/null 2>&1
+  assert_same "0" "$?"
+  assert_same "1" "$(create_call_count)"
+  create_has_flag "-g"; assert_same "1" "$?"
+  create_has_flag "-u"; assert_same "1" "$?"
+
+  # Nonzero --help exit
+  : >"$CALLS_FILE"
+  BOB_HELP_EXIT=2 HOOK_PROJECT="proj" HOOK_AGENT="research.9n.final" HOOK_AGENT_URL="https://sase.example/lead" run_capture "$r" >/dev/null 2>&1
+  assert_same "0" "$?"
+  assert_same "1" "$(create_call_count)"
+  create_has_flag "-g"; assert_same "1" "$?"
+  create_has_flag "-u"; assert_same "1" "$?"
+
+  # --help timeout (>2s)
+  : >"$CALLS_FILE"
+  BOB_HELP_SLEEP=3 HOOK_PROJECT="proj" HOOK_AGENT="research.9n.final" HOOK_AGENT_URL="https://sase.example/lead" run_capture "$r" >/dev/null 2>&1
+  assert_same "0" "$?"
+  assert_same "1" "$(create_call_count)"
+  create_has_flag "-g"; assert_same "1" "$?"
+  create_has_flag "-u"; assert_same "1" "$?"
+}
+
+function test_create_failure_with_attribution_runs_once_and_propagates_exit() {
+  local r
+  r="$(write_report "fail_attr-ad048d84997e.md")"
+  BOB_CREATE_EXIT="4" HOOK_PROJECT="proj" HOOK_AGENT="research.9n.final" HOOK_AGENT_URL="https://sase.example/lead" run_capture "$r" >/dev/null 2>&1
+  assert_same "4" "$?"
+  assert_same "1" "$(create_call_count)"
+  create_has_flag "-g"; assert_same "0" "$?"
+  create_has_flag "-u"; assert_same "0" "$?"
 }
 
 function test_missing_project_makes_no_writes() {
