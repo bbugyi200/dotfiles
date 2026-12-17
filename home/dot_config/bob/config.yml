@@ -217,6 +217,8 @@ relations:
       dependents: move
     - label: verified by
       dependents: move
+    - label: extended by
+      dependents: move
   # Linking S with one of these labels to T offers S as a successor when T is
   # parked (left Pending, off today's plan) or done. Never blocks; S is never
   # auto-linked. Empty offers nothing.
