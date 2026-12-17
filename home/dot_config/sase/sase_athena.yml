@@ -245,7 +245,12 @@ ace:
 # Bob #agent dispatch (sase-bob): athena runs the routine and is bob's
 # agents.writer.
 bob_sase:
+  enforcement:
+    enabled: true
   public_ok: [dev]
   dispatch_ok: [bob-cli, sase, sase-spotify, tailnet, dev]
   dispatch:
     enabled: true
+
+feature_flags:
+  approved_launch: true

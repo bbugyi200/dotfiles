@@ -64,6 +64,9 @@ agents:
   # The one host whose dispatch-origin bob writes are accepted (docs/agents.md#writer-pin).
   writer: athena
 
+agent_card:
+  actions: true
+
 highlights:
   # Each host drains its own xlib/ with bob ref scan --intake-only.
   # `bob ref create --listen` (and `clip --listen`) narrates the target with
