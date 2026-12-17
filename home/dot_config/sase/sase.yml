@@ -205,7 +205,7 @@ ace:
     rs: |-
       #research_swarm:: $1
     rsa: |-
-      #research_swarm(lead_model=claude-fable-5,gemini=true,grok=true,image=true,image_model=codex/gpt-6.3-astra,codex_model=codex/gpt-6.3-astra):: $1
+      #research_swarm(lead_model=@xxl,gemini=true,image=true,image_model=codex/gpt-6.3-astra):: $1
     s: |-
       #{project}
     sa: "sase agent"
@@ -276,20 +276,6 @@ ace:
 
 llm_provider:
   default_effort: xhigh
-  model_aliases:
-    custom:
-      astra_or_grok:
-        model: "codex/gpt-6.3-astra@xhigh || grok/grok-4.6@xhigh"
-        description: "Primary independent research-swarm researcher."
-        bucket: researchers
-      opus_or_grok:
-        model: "claude/opus@xhigh || grok/grok-4.6@xhigh"
-        description: "Assisting (second-opinion) research-swarm agents."
-        bucket: researchers
-    buckets:
-      researchers:
-        description:
-          "Research-swarm model roles: primary researcher, second-opinion researcher."
 
 macros:
   # keep-sorted start
@@ -331,9 +317,9 @@ macros:
   codex: "codex/gpt-6.3-astra"
   if_so_plan: |-
     If so, use your /sase_plan skill to plan the appropriate changes.
-  m_agy: "%model:agy/gemini-3.7-flash-high"
-  m_agy_pro: "%model:agy/gemini-3.7-flash-high"
-  m_agy_pro_flash: "%{%m:agy/gemini-3.7-flash-high | %m:agy/gemini-3.6-flash-high}"
+  m_agy: "%model:agy/gemini-4-hydrogen-high"
+  m_agy_pro: "%model:agy/gemini-4-neon-xhigh"
+  m_agy_pro_flash: "%{%m:agy/gemini-4-neon-xhigh | %m:agy/gemini-4-hydrogen-high}"
   m_cheap: |-
     %m:@cheaper
   m_codex: "%model:#codex"
@@ -345,7 +331,7 @@ macros:
   m_qwen: "%model:qwen3.6-plus"
   m_sonnet: "%model:sonnet"
   m_spark: "%model:codex/gpt-5.3-codex-spark"
-  m_swarm: "%{%m:opus | %m:#codex | %m:agy/gemini-3.7-flash-high}"
+  m_swarm: "%{%m:opus | %m:#codex | %m:agy/gemini-4-neon-xhigh}"
   nvim:
     snippet: true
     content: "Neovim (my neovim config lives in my chezmoi repo)"
