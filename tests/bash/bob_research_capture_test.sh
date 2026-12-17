@@ -42,6 +42,9 @@ if [[ "$1" == "ref" && "$2" == "show" ]]; then
   if [[ -f "$fixture" ]]; then cat "$fixture"; exit "$code"; fi
   printf '{"ok": false, "schema_version": 1, "command": "ref show", "error": {"code": "unknown_reference", "message": "no reference note matches %s"}}\n' "$query"
   exit 1
+elif [[ "$1" == "ref" && "$2" == "create" && "$3" == "--help" ]]; then
+  printf '%s\n' '  -g <AGENT>  -u <AGENT_URL>'
+  exit 0
 elif [[ "$1" == "ref" && "$2" == "create" ]]; then
   shift 2
   python3 -c 'import json,os,sys; open(os.environ["CALLS_FILE"],"a").write(json.dumps(sys.argv[1:])+"\n")' "$@"
@@ -69,6 +72,8 @@ function run_capture() {
     CALLS_FILE="${CALLS_FILE}" \
     SHOW_LOG="${SHOW_LOG}" \
     SASE_FILE_HOOK_PROJECT="${HOOK_PROJECT-test-project}" \
+    SASE_FILE_HOOK_AGENT="${HOOK_AGENT-}" \
+    SASE_FILE_HOOK_AGENT_URL="${HOOK_AGENT_URL-}" \
     python3 "${SCRIPT}" "$@"
 }
 
@@ -248,6 +253,24 @@ function test_first_capture_uses_stable_name_source_and_project() {
   assert_same "0" "$?"
   last_create_json | python3 -c 'import json,sys; a=json.load(sys.stdin); assert "-f" in a and "-f=overwrite" not in a and "--force=overwrite" not in a, a'
   assert_same "0" "$?"
+}
+
+function test_optional_agent_pair_is_forwarded_and_bad_url_dropped() {
+  local r
+  r="$(write_report "agent-pair-ad048d84997e.md")"
+  HOOK_PROJECT="proj" HOOK_AGENT="research.9n.final" HOOK_AGENT_URL="https://sase.example/agent/research.9n.final" run_capture "$r" >/dev/null 2>&1
+  assert_same "0" "$?"
+  create_has_flag "-g"
+  assert_same "0" "$?"
+  assert_same "research.9n.final" "$(create_arg "$(last_create_json | python3 -c 'import json,sys; print(json.load(sys.stdin).index("-g")+1)')")"
+  assert_same "https://sase.example/agent/research.9n.final" "$(create_arg "$(last_create_json | python3 -c 'import json,sys; print(json.load(sys.stdin).index("-u")+1)')")"
+  : >"$CALLS_FILE"
+  HOOK_PROJECT="proj" HOOK_AGENT="research.9n.final" HOOK_AGENT_URL="javascript:alert(1)" run_capture "$r" >/dev/null 2>&1
+  assert_same "0" "$?"
+  create_has_flag "-g"
+  assert_same "0" "$?"
+  create_has_flag "-u"
+  assert_same "1" "$?"
 }
 
 function test_missing_project_makes_no_writes() {

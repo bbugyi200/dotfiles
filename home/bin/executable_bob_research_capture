@@ -24,12 +24,67 @@ import re
 import shutil
 import subprocess
 import sys
+from urllib.parse import urlsplit
 from pathlib import Path
 
 STABLE_SUFFIX_RE = re.compile(r"-[0-9a-fA-F]{12}$")
 NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")
 MONTH_DIR_RE = re.compile(r"^20\d{4}$")
 EXPECTED_SCHEMA_VERSION = 1
+AGENT_RE = re.compile(r"^(?=.{1,64}$)(?=.*[A-Za-z])[A-Za-z0-9][A-Za-z0-9._@+-]*$")
+
+
+def valid_agent(value: str) -> bool:
+    return bool(AGENT_RE.fullmatch(value.strip()))
+
+
+def valid_agent_url(value: str) -> bool:
+    if not value or any(c.isspace() or ord(c) < 32 or c == "\\" for c in value):
+        return False
+    if re.search(r"%(?![0-9A-Fa-f]{2})", value) or re.search(r"[\u202a-\u202e\u2066-\u2069]", value):
+        return False
+    try:
+        parsed = urlsplit(value)
+        return parsed.scheme in ("http", "https") and bool(parsed.hostname) and parsed.username is None and parsed.password is None
+    except ValueError:
+        return False
+
+
+def producer_metadata() -> tuple[str | None, str | None]:
+    name = os.environ.get("SASE_FILE_HOOK_AGENT", "").strip()
+    url = os.environ.get("SASE_FILE_HOOK_AGENT_URL", "").strip()
+    if not valid_agent(name):
+        return None, None
+    return name, url if valid_agent_url(url) else None
+
+
+def create_with_metadata(bob_bin: str, target: str, name: str, project: str, force_args: list[str]) -> int:
+    agent, agent_url = producer_metadata()
+    if agent:
+        sibling = Path(target).with_name(stable_stem_for(Path(target).name) + "__final.md")
+        match = re.fullmatch(r"research\.([^.]+)\.linker", agent)
+        if match and sibling.is_file():
+            lead = f"research.{match.group(1)}.final"
+            try:
+                result = subprocess.run(["sase", "agent", "url", lead, "--cwd", str(Path(target).parent)], capture_output=True, text=True, timeout=3, check=False)
+                candidate = result.stdout.strip()
+                if result.returncode == 0 and "\n" not in candidate and valid_agent_url(candidate) and urlsplit(candidate).scheme == "https":
+                    agent, agent_url = lead, candidate
+            except (OSError, subprocess.TimeoutExpired):
+                pass
+    optional: list[str] = []
+    if agent:
+        try:
+            help_result = subprocess.run([bob_bin, "ref", "create", "--help"], capture_output=True, text=True, timeout=2, check=False)
+            help_text = help_result.stdout + help_result.stderr
+            if "-g" in help_text and "-u" in help_text:
+                optional = ["-g", agent]
+                if agent_url:
+                    optional += ["-u", agent_url]
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+    argv = [bob_bin, "ref", "create", target, "--include-id", "-N", name, "-P", project, *optional, *force_args]
+    return subprocess.run(argv, check=False).returncode
 
 
 def fail(message: str, code: int = 1) -> int:
@@ -330,20 +385,7 @@ def main(argv: list[str]) -> int:
             f"bob-research-capture: stable={stable} mode={mode} name={name}",
             file=sys.stderr,
         )
-        create_argv = [
-            bob_bin,
-            "ref",
-            "create",
-            target,
-            "--include-id",
-            "-N",
-            name,
-            "-P",
-            project,
-            *force_args,
-        ]
-        proc = subprocess.run(create_argv, check=False)
-        return proc.returncode
+        return create_with_metadata(bob_bin, target, name, project, force_args)
 
     family, ferr = collect_family(bob_bin, stable, row)
     if ferr is not None or family is None:
@@ -377,20 +419,7 @@ def main(argv: list[str]) -> int:
         f"bob-research-capture: stable={stable} mode={mode} name={name}",
         file=sys.stderr,
     )
-    create_argv = [
-        bob_bin,
-        "ref",
-        "create",
-        target,
-        "--include-id",
-        "-N",
-        name,
-        "-P",
-        project,
-        *force_args,
-    ]
-    proc = subprocess.run(create_argv, check=False)
-    return proc.returncode
+    return create_with_metadata(bob_bin, target, name, project, force_args)
 
 
 if __name__ == "__main__":
