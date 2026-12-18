@@ -98,6 +98,16 @@ cron:
       description: Run init-bg at five past every hour
       enabled: false
       command: init-bg
+    - name: athena-disk-sweep
+      machines: [athena]
+      schedule: "41 * * * *"
+      description: >-
+        Hourly guarded sweep of unowned build output, idle /var/tmp scratch, old agent
+        transcripts, and tool caches (tailnet hosts/athena/disk-sweep)
+      command: >-
+        nice -n 19 ionice -c 3 python3 -I
+        "$HOME/.local/libexec/athena-disk-sweep/athena-disk-sweep"
+        --tmp-root /var/tmp --pressure-avail-pct 18 --apply
     # mac: one ordered pass. `bob tick` decides what is due from tick.steps in
     # ~/.config/bob/config.yml (gcal and gmail hourly; refs, projects, tasks
     # every 15 minutes; gkeep manual) and runs it gcal → gmail → gkeep → refs →
