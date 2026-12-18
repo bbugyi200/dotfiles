@@ -315,6 +315,15 @@ macros:
       it is intuitive, reliable, and (last but not least) beautiful!"
   codex3: "gpt-5.3-codex"
   codex: "codex/gpt-6.3-astra"
+  grill:
+    input:
+      model_name:
+        type: line
+        default: codex/gpt-6.3-astra
+        description: The model we should hand off to so a second agent reviews the plan
+          before proposing.
+    content: |-
+      Before proposing your plan, hand-off to the {{ model_name }} model to review and improve it (iff it can find improvements it has high confidence in). Once that agent completes its reviews and edits (if any) to the plan, it should propose it.
   if_so_plan: |-
     If so, use your /sase_plan skill to plan the appropriate changes.
   m_agy: "%model:agy/gemini-4-hydrogen-high"
