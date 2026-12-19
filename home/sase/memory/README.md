@@ -102,15 +102,15 @@ strand inherits no `type:` of its own and never inlines into `AGENTS.md`.
 - Description: Read before reading or changing any machine's crontab - the chezmoi cron
   data is the only source of truth; use cronctl and the /crontab skill.
 - Lines: 45
-- Approx. tokens: 618
+- Approx. tokens: 628
 
 ### `sase/memory/obsidian.md`
 
 - Type: `reference`
 - Parent: `AGENTS.md`
 - Description: Bob vault note conventions, git sync, and recovery runbooks.
-- Lines: 31
-- Approx. tokens: 420
+- Lines: 36
+- Approx. tokens: 489
 
 ### `sase/memory/tailnet.md`
 
@@ -127,8 +127,8 @@ strand inherits no `type:` of its own and never inlines into `AGENTS.md`.
 - Core notes: 1
 - Reference notes: 3
 - Web descriptor notes: 0
-- Total lines: 184
-- Total approx. tokens: 2470
+- Total lines: 189
+- Total approx. tokens: 2549
 
 ## Commands
 

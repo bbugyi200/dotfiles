@@ -45,7 +45,11 @@ through this skill, including handoff turns: stage the handoff first, then finis
   default.
 - In a recovery turn, build the commit message from the host's evidence brief rather
   than assuming no work happened.
-- If context says no payloads are required, return after reading it.
+- If context carries a `commit_expectation` block with `satisfied: false`, follow its
+  `action` before returning, even when no payloads are required.
+- If context says no payloads are required, return after reading it. After a `Staged`
+  prepared start (`omitted_submission_default: prepared_completion`), this means end the
+  turn without submitting.
 - If submit reports `stale_final_context`, rerun `sase final context -f json` and
   rebuild the manifest from the refreshed template, or abandon the manifest if the
   refreshed context no longer requires one.
@@ -106,6 +110,12 @@ move, and proc launch all wait until then. Run that start command in the foregro
 until it exits; if your tool yields a live session, keep polling that same session
 rather than ending the turn. Never wait for the reserved run after a `Staged` start;
 finish through `/sase_final`.
+
+After a `Staged` prepared start, `sase final context` reports
+`submission_required: false` with
+`commit_declaration.omitted_submission_default: prepared_completion`. In that case end
+the turn without submitting; the sealed intent already carries the commit message and
+`bead_action`.
 
 Prepared `-f` completion stays explicit: only a successful verification enters the
 host-owned commit and close path, and a failed or ineligible run launches recovery. An

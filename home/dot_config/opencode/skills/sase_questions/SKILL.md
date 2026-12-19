@@ -17,6 +17,17 @@ Use this skill when you need user input. This replaces OpenCode's native ask_use
 sase questions '<json>'
 ```
 
+`-F`/`--forward-category` marks why a floor successor is re-asking: `authority`,
+`destructive`, `other`, `physical`, `preference`, `scope`, `secret`, or `spending`. Omit
+it to record `unspecified`.
+
+```bash
+sase questions -F secret '<json>'
+```
+
+To escalate without asking a question now — handing the turn to a stronger model with an
+optional carried boundary — use `/sase_escalate` instead.
+
 ### JSON Schema
 
 ```json
@@ -91,13 +102,13 @@ yields a live session anyway, keep polling that same session until it reports an
 code; never end your turn while it is still running.
 
 If the command reports **Staged**, it validated the questions and staged a question gate
-for host completion. Nothing starts until your turn ends: finish through `/sase_final`,
-submitting only when its context says a declaration is required. Stage before you
-declare, do not mutate files after a successful declaration, and never wait for your own
-staged questions. If it does not report **Staged**, the questions were not handed off —
-read the output and continue or retry. **If the tool call ever returns any result at all
-— output, an error, or a normal exit — and that output does not report Staged, your turn
-has NOT ended.**
+or a floor-escalation pipe for host completion. Nothing starts until your turn ends:
+finish through `/sase_final`, submitting only when its context says a declaration is
+required. Stage before you declare, do not mutate files after a successful declaration,
+and never wait for your own staged questions. If it does not report **Staged**, the
+questions were not handed off — read the output and continue or retry. **If the tool
+call ever returns any result at all — output, an error, or a normal exit — and that
+output does not report Staged, your turn has NOT ended.**
 
 Your turn ends as `DONE` once the host adopts the handoff. The host then publishes a
 **question gate turn** — a named, non-LLM member of your agent session that publishes

@@ -29,15 +29,40 @@ SASE derives your plan's links from the artifacts you read this turn; use
      complete. Declare every phase dependency explicitly (so we can support parallel
      work if needed/desirable). Every phase in an epic plan file MUST have a unique slug
      ID.
-   - Authoring a tale plan is `large` work; authoring an epic plan is `xlarge` work.
+   - Use `legend` only when an upfront, pre-existing research artifact already justifies
+     coordinating `>= 2` child epics (`size: xlarge` phases) under one shared goal.
+     Choose the smallest tier that fits; if one epic suffices or no fitting pre-existing
+     research exists, write `tier: epic`. Legends cannot be nested under a `phase` or
+     `plan` bead and always require human review.
+   - Authoring a tale plan is `large` work; authoring an epic or legend plan is `xlarge`
+     work.
 
 3. **Write a self-contained plan** to `sase_plan_<name>.md` (descriptive underscore
    name).
    - The file must start at byte 0 with valid YAML frontmatter that contains a single
-     `tier: <tier>` property, where `<tier>` is either `tale` or `epic`.
+     `tier: <tier>` property, where `<tier>` is `tale`, `epic`, or `legend`.
    - Tale frontmatter must declare `size: xsmall | small | medium`.
-   - Epic frontmatter must omit top-level `size`; each epic phase declares its own
+   - When the user asks for a `large`/`xlarge` tale or a specific coder model or pool,
+     keep `size: xsmall | small | medium` and set top-level `model:` (for example
+     `model: "@xlarge"` or `model: claude/opus@xhigh`). Never copy the planner's own
+     model onto `model:` unasked.
+   - Epic and legend frontmatter must omit top-level `size`; each phase declares its own
      `size`.
+   - Legend frontmatter must also omit top-level `expect_commit`, declare `research:` (a
+     non-empty string or list of 1–5 unique non-plan artifact refs or clean
+     repo-relative file paths; never create or modify the research file during the
+     planning turn, and read any artifact ref via `sase artifact read <ref> "<reason>"`
+     before proposing), include `>= 2` `xlarge` phases (child-epic seeds), and give
+     every phase a non-empty `description:` starting with `<id>: `.
+   - Tale coders and `xsmall`, `small`, and `medium` epic phase agents are expected to
+     land a commit. `large` and `xlarge` phases launch with `#plan` to propose a tale or
+     child epic and are not stamped for commits; proposed work carries its own
+     expectation. Set `expect_commit: false` on the tale, or on an `xsmall`, `small`, or
+     `medium` phase, only when that work just runs commands or verifies state, so ending
+     without a commit is the intended outcome, and say why in the tale body or the phase
+     `description`. Never use it for work that might turn out to be unnecessary: an
+     agent that finds nothing to change reports that itself with a typed
+     `NO_COMMIT_REASON`.
 
 4. **Plan Decisions**: embed reviewer choices instead of asking now when you can. Ask
    now with `/sase_questions` only when the answer changes the tier, size, phase graph,
@@ -86,6 +111,9 @@ SASE derives your plan's links from the artifacts you read this turn; use
    ```bash
    sase plan propose sase_plan_<name>.md
    ```
+
+   To escalate without proposing a plan now — handing the turn to a stronger model with
+   an optional carried draft — use `/sase_escalate` instead.
 
    If the command reports **Staged**, it archived the proposal and staged approval for
    host completion. Nothing starts until your turn ends: finish through `/sase_final`,

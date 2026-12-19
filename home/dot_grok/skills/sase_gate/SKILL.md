@@ -273,14 +273,18 @@ the environment of whichever process executes the answer — the TUI, mobile, a 
 follow-up runner — not in the creating agent's environment. So bake absolute paths and
 pinned artifacts into the command at creation time, and never depend on agent-only
 variables such as `CARGO_TARGET_DIR`, `SASE_ARTIFACTS_DIR`, or the agent's workspace
-path. Commands of an `inherit` gate turn receive `SASE_GATE_WORKSPACE_DIR`, and
-`sase bead close` uses it automatically. An `inherit` gate turn receives the creator's
-dirty repositories uncommitted when the creator omits a final declaration (host carry).
-Commands that deploy, sync, publish, or land committed source need the creator to submit
-an explicit `commit` declaration through `/sase_final`. Commands also run without a
-terminal. Stdin carries the gate input JSON, and a remote `ssh host sh <<'EOF'` reads
-its own heredoc, so anything that would prompt for confirmation must get its
-non-interactive flag (for example
+path. A command is exec'd through its verified descriptor, so on Linux `$0` (and
+Python's `__file__`) is `/proc/self/fd/N`, never the resource path. Reach a sibling
+resource as `commands/<name>` relative to the working directory, saving `$PWD` before
+any `cd`, and never use `dirname "$0"`, which `sase gate create` rejects with
+`invalid_command`. Commands of an `inherit` gate turn receive `SASE_GATE_WORKSPACE_DIR`,
+and `sase bead close` uses it automatically. An `inherit` gate turn receives the
+creator's dirty repositories uncommitted when the creator omits a final declaration
+(host carry). Commands that deploy, sync, publish, or land committed source need the
+creator to submit an explicit `commit` declaration through `/sase_final`. Commands also
+run without a terminal. Stdin carries the gate input JSON, and a remote
+`ssh host sh <<'EOF'` reads its own heredoc, so anything that would prompt for
+confirmation must get its non-interactive flag (for example
 `SASE_GLOBAL_INSTALL_BYPASS='<reason>' just install-dev -y`). Otherwise it refuses or
 hangs after the reviewer has already approved.
 
@@ -324,8 +328,15 @@ Add a `turn` block to make your gate one:
 
 `branches` is one keyed map, not a separate mechanism for the unanswered axis: the same
 map also takes the reserved keys `timeout`, `stopped`, and `failed` for when no branch
-was selected. An absent key means no follow-up for that outcome — exactly the example
+completed. An absent key means no follow-up for that outcome — exactly the example
 above, which reads no differently after a reject than a monitor does after it stops.
+
+`failed` fires when the reviewer's choice was accepted but its command then failed
+(nonzero exit, invalid output) or the gate turn was lost. With `branches.failed`
+declared, the gate settles `FAILED` and launches that follow-up once, so an unattended
+run keeps moving. Without it, the failed gate waits for a human to resume, restart, or
+cancel it. Declare `failed` (and `timeout`) on any gate whose follow-up must run even
+when nobody is watching.
 
 `next.output: "results"` is the default for a reason: every selected option's command
 already returns `result_schema`-validated JSON, which is strictly better data to hand

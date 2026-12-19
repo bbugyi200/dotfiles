@@ -12,9 +12,13 @@ description: >-
 ## Core Rule
 
 Use this skill only when the user explicitly asks you to hand off (or pipe) work to
-another agent. Run `sase pipe` in the foreground until it exits. If your tool yields or
-backgrounds its session, keep polling that same session; never end your turn while it is
-still running. Write everything the successor needs inside the handoff prompt itself.
+another agent. That user-ask rule governs your choice to hand off; it does not govern
+host-configured escalation, which is policy rather than an agent choice: floor
+conversions staged by `sase questions` and `sase plan propose`, and explicit
+`/sase_escalate` requests, need no user ask. Run `sase pipe` in the foreground until it
+exits. If your tool yields or backgrounds its session, keep polling that same session;
+never end your turn while it is still running. Write everything the successor needs
+inside the handoff prompt itself.
 
 If the command reports **Staged**, it wrote the handoff and staged the successor for
 host completion. Nothing starts until your turn ends: finish through `/sase_final`,

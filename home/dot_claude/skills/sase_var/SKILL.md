@@ -119,3 +119,36 @@ not-stop case-insensitively after trimming. Any other value stops the chain. It 
 otherwise an ordinary output variable: agents that simply `%wait` on this producer
 (outside a repeat chain) are not affected and can still read
 `{{ agents["name"].STOP }}`.
+
+## Explaining a missing commit with `NO_COMMIT_REASON`
+
+`NO_COMMIT_REASON` is a reserved output variable. A coder, phase worker, or task worker
+whose launch expects a commit must land work or explain why it did not. The host decides
+which agents are expected to commit; you cannot opt yourself out. When
+`sase final context` shows an unsatisfied `commit_expectation` block, follow its
+`action`, and work its ladder in order:
+
+1. Fix the problem in this turn when the change is concrete, reversible, and verified by
+   `just check`. The host commits it.
+2. If you are blocked, use `/sase_gate` or `/sase_sudo` for a command that needs
+   approval, or `/sase_questions` if the scope is ambiguous.
+3. Only when no change is warranted, record a typed reason:
+
+```bash
+sase var set NO_COMMIT_REASON='<kind>: <detail>'
+```
+
+`<kind>` is one of `already_done`, `no_change_needed`, `non_repository_work`,
+`delegated`, `blocked`, or `incomplete`. `<detail>` must say concretely why, in at least
+16 characters. `blocked` and `incomplete` are flagged to the user. A real commit always
+outranks the reason. Never make a cosmetic commit to avoid writing one.
+
+Good:
+
+- `already_done: sase-1ab.3 landed the same parser fix in commit 4f2c9e1`
+- `non_repository_work: rotated the athena crontab through cronctl; no repo change`
+- `blocked: just check needs the sase-core pin bump in sase-1ab.2 first`
+
+Bad: `no_change_needed: none` (placeholder), `done: fixed it` (unknown kind), and
+`incomplete: wip` (too short). Rerun `sase final context -f json` to confirm the reason
+was accepted.

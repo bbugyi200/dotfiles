@@ -65,9 +65,10 @@ The pending request lives in SASE's neutral `interaction_requests/launch/<reques
 layout. Every terminal option uses the bundle's hash-verified command; do not write the
 legacy launch-request tree or execute a command from the request bundle yourself.
 
-A prompt containing `---` separator lines outside fenced code blocks plans one slot per
-segment. Set `max_slots` at least to the segment count; otherwise the request fails with
-`max_slots_exceeded`.
+Set `max_slots` to at least the number of agents the prompt starts; otherwise the
+request fails with `max_slots_exceeded`, whose message gives the real count. Each `---`
+segment outside fenced code starts one agent, and macro swarms, `%repeat`, and
+`%{a | b}` alternations multiply that.
 
 ## Compose The Requested Prompt
 
@@ -205,8 +206,8 @@ Audit the performance boundary.
 The clan name is reserved and is never an agent. `%clan` is create-only and errors if
 the clan already exists or a second prompt declares it. `%id(<id>, clan=<clan>)` joins
 an existing clan or creates it implicitly without a tribe. Clan membership does not add
-ordering; use `%wait` explicitly. Set `max_slots` to at least the number of segments in
-the request.
+ordering; use `%wait` explicitly. Set `max_slots` to at least the number of agents the
+request starts.
 
 Use `%clan(review, tribe=quality)` (or `%c(review, tribe=quality)`) when the clan should
 appear in a tribe. Use `%id(worker, tribe=quality)` for an explicitly named standalone

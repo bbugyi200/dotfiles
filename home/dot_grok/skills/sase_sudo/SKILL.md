@@ -35,9 +35,26 @@ same operations on a remote machine.
   prefer targeted commands (for example `nft list chain ...` or filtered `ss`) over
   whole-system dumps.
 - Set `machine` for remote targets. Leave it out for the local host.
-- Executables are snapshotted and write-guarded on the host that will run them. Use
-  absolute paths that exist on that target. Do not wrap a target-only binary in an
-  interpreter script so the request can be created from another machine.
+- argv[0] must be an absolute path the requesting user cannot modify or replace on the
+  target. That means not writable, not owned by that user, and not reached through a
+  directory that user can write or owns. In practice, a root-owned system binary.
+  Scripts or binaries you wrote in a workspace, `/tmp`, or your home directory are
+  always rejected, even after `chmod a-w`, because host finalizers rewrite workspace
+  files after your turn and the guard runs again when the gate is published. SASE
+  snapshots and guards argv[0] on the host that will run it, so name paths that exist on
+  that target; do not wrap a target-only binary in an interpreter script.
+- A `sase sudo request` rejection is policy, not an obstacle. Change the approach. Never
+  change file modes, ownership, or locations, and never read SASE's validator source, to
+  get a request past validation.
+- Prefer direct system commands batched with `stop_on_failure` (for example `/bin/cp -a`
+  for backups, `/usr/bin/install -o root -g root -m ...` for files, `/usr/bin/systemctl`
+  for units). Do verification, and any rollback request, in the `next` successor turn
+  that reads the ledger.
+- When root genuinely needs an agent-authored program, install it root-owned into a
+  fresh root-owned directory in one request (for example under
+  `/usr/local/libexec/<name>-<short-digest>/`), verify the install in the `next`
+  successor turn, then create a second request whose argv[0] is the installed path.
+  Bryan reviews and approves twice.
 - The target must be reachable over SSH, with sase upgraded far enough to advertise
   `executable_snapshot`, when the request is created. An unreachable or outdated target
   fails `sase sudo request`; retry when the host is online.
