@@ -1,7 +1,14 @@
 {
-  "deployed_at": "2026-12-19T12:55:16.476542Z",
-  "macro_set_sha256": "6e47a070220480d65b31a1bf30705c58284a93293a7900c37a5a9885c54717df",
+  "deployed_at": "2026-12-19T19:08:39.918823Z",
+  "macro_set_sha256": "2cbcf59ce06cd0ade81a945c361c52134ec9a2b2655592a350562174f0a460f5",
   "managed_files": [
+    {
+      "home_path": ".gemini/antigravity-cli/skills/bob_claim/SKILL.md",
+      "provider": "agy",
+      "skill_name": "bob_claim",
+      "source_path": "dot_gemini/antigravity-cli/skills/bob_claim/SKILL.md",
+      "state": "active"
+    },
     {
       "home_path": ".gemini/antigravity-cli/skills/bob_query/SKILL.md",
       "provider": "agy",
@@ -203,6 +210,13 @@
       "provider": "agy",
       "skill_name": "video",
       "source_path": "dot_gemini/antigravity-cli/skills/video/SKILL.md",
+      "state": "active"
+    },
+    {
+      "home_path": ".claude/skills/bob_claim/SKILL.md",
+      "provider": "claude",
+      "skill_name": "bob_claim",
+      "source_path": "dot_claude/skills/bob_claim/SKILL.md",
       "state": "active"
     },
     {
@@ -413,6 +427,13 @@
       "provider": "claude",
       "skill_name": "video",
       "source_path": "dot_claude/skills/video/SKILL.md",
+      "state": "active"
+    },
+    {
+      "home_path": ".codex/skills/bob_claim/SKILL.md",
+      "provider": "codex",
+      "skill_name": "bob_claim",
+      "source_path": "dot_codex/skills/bob_claim/SKILL.md",
       "state": "active"
     },
     {
@@ -724,6 +745,13 @@
       "state": "retired"
     },
     {
+      "home_path": ".grok/skills/bob_claim/SKILL.md",
+      "provider": "grok",
+      "skill_name": "bob_claim",
+      "source_path": "dot_grok/skills/bob_claim/SKILL.md",
+      "state": "active"
+    },
+    {
       "home_path": ".grok/skills/bob_query/SKILL.md",
       "provider": "grok",
       "skill_name": "bob_query",
@@ -934,6 +962,13 @@
       "state": "active"
     },
     {
+      "home_path": ".config/muse/skills/bob_claim/SKILL.md",
+      "provider": "muse",
+      "skill_name": "bob_claim",
+      "source_path": "dot_config/muse/skills/bob_claim/SKILL.md",
+      "state": "active"
+    },
+    {
       "home_path": ".config/muse/skills/bob_query/SKILL.md",
       "provider": "muse",
       "skill_name": "bob_query",
@@ -1137,6 +1172,13 @@
       "state": "active"
     },
     {
+      "home_path": ".config/opencode/skills/bob_claim/SKILL.md",
+      "provider": "opencode",
+      "skill_name": "bob_claim",
+      "source_path": "dot_config/opencode/skills/bob_claim/SKILL.md",
+      "state": "active"
+    },
+    {
       "home_path": ".config/opencode/skills/bob_query/SKILL.md",
       "provider": "opencode",
       "skill_name": "bob_query",
@@ -1337,6 +1379,13 @@
       "provider": "opencode",
       "skill_name": "video",
       "source_path": "dot_config/opencode/skills/video/SKILL.md",
+      "state": "active"
+    },
+    {
+      "home_path": ".qwen/skills/bob_claim/SKILL.md",
+      "provider": "qwen",
+      "skill_name": "bob_claim",
+      "source_path": "dot_qwen/skills/bob_claim/SKILL.md",
       "state": "active"
     },
     {
@@ -1550,5 +1599,5 @@
       "state": "active"
     }
   ],
-  "source_commit": "b016e94170089fdfc2f00074fc66b94bae985278"
+  "source_commit": "58138de7af46c9d1713d855caab3ef420296f528"
 }
