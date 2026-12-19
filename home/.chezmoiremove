@@ -11,3 +11,8 @@
 sase/xprompts
 bin/bob_xlib_pull
 Library/LaunchAgents/com.bbugyi.bob-gcal-sync.plist
+.config/sase/AGENTS.md
+.config/sase/CLAUDE.md
+.config/sase/GEMINI.md
+.config/sase/OPENCODE.md
+.config/sase/QWEN.md

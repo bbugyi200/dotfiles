@@ -134,6 +134,7 @@ return {
 
 			local cmp = require("cmp")
 			local luasnip = require("luasnip")
+			local snipstop = require("config.snipstop")
 
 			local function completion_entry_is_snippet(entry)
 				if not entry then
@@ -159,6 +160,22 @@ return {
 					return entry, true
 				end
 
+				return nil, false
+			end
+
+			local function sase_lsp_snippet_to_confirm()
+				if not (cmp.visible() and snipstop.is_sase_lsp_attached(0)) then
+					return nil, false
+				end
+				local snippet_entry, select = snippet_completion_to_confirm()
+				if
+					snippet_entry
+					and snippet_entry.source
+					and snippet_entry.source.name == "nvim_lsp"
+					and snipstop.is_exported_entry(snippet_entry)
+				then
+					return snippet_entry, select
+				end
 				return nil, false
 			end
 
@@ -210,7 +227,8 @@ return {
 					["<CR>"] = cmp.mapping(function(fallback)
 						-- See https://github.com/hrsh7th/nvim-cmp/wiki/Example-mappings#safely-select-entries-with-cr
 						if cmp.visible() and cmp.get_active_entry() then
-							if luasnip.expandable() then
+							local lsp_snippet_entry = sase_lsp_snippet_to_confirm()
+							if not lsp_snippet_entry and luasnip.expandable() then
 								luasnip.expand({})
 							else
 								cmp.confirm({
@@ -223,7 +241,13 @@ return {
 						end
 					end, { "c", "i" }),
 					["<Tab>"] = cmp.mapping(function(fallback)
-						if luasnip.expandable() then
+						local lsp_snippet_entry, lsp_select = sase_lsp_snippet_to_confirm()
+						if lsp_snippet_entry then
+							cmp.confirm({
+								select = lsp_select,
+								behavior = cmp.ConfirmBehavior.Replace,
+							})
+						elseif luasnip.expandable() then
 							luasnip.expand({})
 						elseif luasnip.locally_jumpable(1) then
 							luasnip.jump(1)
@@ -261,7 +285,7 @@ return {
 					{ name = "nvim_lua", group_index = 1 },
 					{ name = "path", group_index = 1 },
 					{ name = "copilot", group_index = 1 },
-					{ name = "luasnip", group_index = 1 },
+					{ name = "luasnip", group_index = 1, entry_filter = snipstop.cmp_entry_filter },
 					{ name = "buffer", keyword_length = 3, group_index = 1 },
 					{ name = "buganizer", group_index = 1 }, -- go/cmp-buganizer
 					{

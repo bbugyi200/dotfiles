@@ -44,6 +44,8 @@ return {
 				lazy_paths = { "~/cfg/luasnippets", vim.fn.getcwd() .. "/luasnippets" },
 				fs_event_providers = { autocmd = true, libuv = true },
 			})
+
+			require("config.snipstop").setup()
 		end,
 	},
 }

@@ -134,26 +134,11 @@ function M.get_markdown_snippets()
 			snippetType = "autosnippet",
 			hidden = true,
 		}, { t("Use @" .. editor_tool_name .. " on #{buffer}{watch} to ") }),
-		-- SNIPPET: ace
-		s({ trig = "ace", desc = "`sase tui`" }, { t("`sase tui`") }),
 		-- SNIPPET: agentm
 		s(
 			{ trig = "agentm", desc = "agent metadata panel" },
 			{ t('the agent metadata panel on the "Agents" tab in sase\'s TUI') }
 		),
-		-- SNIPPET: axe
-		s({ trig = "axe", desc = "`sase axe`" }, { t("`sase axe`") }),
-		-- SNIPPET: bea
-		s({ trig = "bea", desc = "beautiful" }, {
-			t("I want you to lead the design on this one. Just make sure it looks beautiful!"),
-		}),
-		-- SNIPPET: beau
-		s({ trig = "beau", desc = "beautiful" }, {
-			t(
-				"I want you to lead the design on this one. Make sure you design this feature so it is"
-					.. " intuitive, reliable, and (last but not least) beautiful!"
-			),
-		}),
 		-- SNIPPET: bld
 		s({ trig = "bld", desc = "Build failure" }, {
 			t("Can you help me fix this build (see the build"),
@@ -187,21 +172,10 @@ function M.get_markdown_snippets()
 				{ i(1), d(2, M.get_visual()) }
 			)
 		),
-		-- SNIPPET: cbi
-		s({ trig = "cbi", desc = "A <tag> inline code snippet" }, { t("`<"), i(1), t(">`") }),
-		-- SNIPPET: chez
-		s({ trig = "chez", desc = "my chezmoi repo" }, { t("my chezmoi repo") }),
-		-- SNIPPET: cmt
-		s({ trig = "cmt", desc = "`sase commit`" }, { t("`sase commit`") }),
 		-- SNIPPET: commit
 		s(
 			{ trig = "commit", desc = "commit skill" },
 			{ t("Make sure to use your commit skill to commit any file changes you make to that repo.") }
-		),
-		-- SNIPPET: cout
-		s(
-			{ trig = "cout", desc = "See the command output below for reference." },
-			{ t("See the command output below for reference.") }
 		),
 		-- SNIPPET: cps
 		s(
@@ -229,81 +203,23 @@ function M.get_markdown_snippets()
 			{ trig = "cr", desc = "Critique change request help." },
 			{ t("Can you help me address the Critique comments?") }
 		),
-		-- SNIPPET: cs
-		s({ trig = "cs", desc = "Patch" }, { t("Patch") }),
-		-- SNIPPET: di
-		s({ trig = "di", desc = "diff_*.txt file explanation" }, {
-			t("The diff"),
-			i(1),
-			t("."),
-			i(2, "txt"),
-			t(" file contains a diff of the changes made by "),
-			i(3, "the current CL"),
-			t("."),
-			i(4),
-		}),
 		-- SNIPPET: er
 		s(
 			{ trig = "er", desc = "err_*.txt file explanation" },
 			{ t("The err"), i(1), t(".txt file contains "), i(2, "the failure output"), t(".") }
 		),
-		-- SNIPPET: fi
-		s({ trig = "fi", desc = "the ____ file" }, { t("the "), i(1), t(" file") }),
 		-- SNIPPET: fii
 		s({ trig = "fii", desc = "The ____ file" }, { t("The "), i(1), t(" file") }),
-		-- SNIPPET: fix
-		s({ trig = "fix", desc = "Can you help me fix this?" }, { t("Can you help me fix this?") }),
 		-- SNIPPET: fixt
 		s({ trig = "fixt", desc = "Can you help me fix this test?" }, { t("Can you help me fix this test?") }),
-		-- SNIPPET: fixx
-		s(
-			{ trig = "fixx", desc = "Can you help me fix these?" },
-			{ t("Can you help me diagnose the root cause of this issue and fix it?") }
-		),
-		-- SNIPPET: git
-		s({ trig = "git", desc = "git commits" }, { t("(see recent, related git commits)") }),
-		-- SNIPPET: gsn
-		s({ trig = "gsn", desc = "`sase tui` snapshot" }, { t("`sase tui` snapshot") }),
-		-- SNIPPET: gsna
-		s({ trig = "gsna", desc = "`sase tui` snapshot (in parens)" }, { t("(see the `sase tui` snapshot below)") }),
-		-- SNIPPET: gta
-		s(
-			{ trig = "gta", desc = "the <tab> tab in sase's TUI" },
-			{ t('the "'), i(1, "CLs"), t("\" tab in sase's TUI") }
-		),
-		-- SNIPPET: gtu
-		s({ trig = "gtu", desc = "sase's TUI" }, { t("sase's TUI") }),
-		-- SNIPPET: help
-		s({ trig = "help", desc = "Can you help me...?" }, { t("Can you help me "), i(1), t("?") }),
-		-- SNIPPET: helpp
-		s({ trig = "helpp", desc = "Can you now help me...?" }, { t("Great! Can you now help me "), i(1), t("?") }),
-		-- SNIPPET: im
-		s({ trig = "im", desc = "IMPORTANT: " }, { t("IMPORTANT: ") }),
 		-- SNIPPET: impl
 		s({ trig = "impl", desc = "Can you help me implement...?" }, { t("Can you help me implement "), i(1), t("?") }),
-		-- SNIPPET: iow
-		s({ trig = "iow", desc = "In other words, _____ ..." }, { t("In other words, "), i(1) }),
-		-- SNIPPET: key
-		s({ trig = "key", desc = "the `___` keymap" }, { t("the `"), i(1), t("` keymap") }),
-		-- SNIPPET: logp
-		s({ trig = "logp", desc = "sase logs logpack" }, {
-			t(
-				"This issue is occurring on another machine that uses the ../sase-google plugin. I've saved a"
-					.. " `sase logs` logpack to the ~/tmp/"
-			),
-			i(1),
-			t("/ directory to help you figure this out."),
-		}),
 		-- SNIPPET: loop
 		s({ trig = "loop", desc = "Repeatedly run a command until it passed." }, {
 			t("When you're done, run the `"),
 			i(1),
 			t("` command, then fix the new failures (if any), and repeat until the command is successful."),
 		}),
-		-- SNIPPET: mrp
-		s({ trig = "mrp", desc = "Mentor Review panel" }, { t("Mentor Review panel") }),
-		-- SNIPPET: n
-		s({ trig = "n", desc = "%i: identity directive" }, { t("%i:") }),
 		-- SNIPPET: phase
 		s({ trig = "phase", desc = "Split into phases" }, {
 			t(
@@ -317,10 +233,6 @@ function M.get_markdown_snippets()
 			{ trig = "pin", desc = "Describe pinned files." },
 			{ t("I've pinned some other "), i(1), t(" files to help you figure this out.") }
 		),
-		-- SNIPPET: piw
-		s({ trig = "piw", desc = "prompt composer" }, { t("prompt composer") }),
-		-- SNIPPET: rep
-		s({ trig = "rep", desc = "sase repo" }, { t("in the ../sase-"), i(1), t(" repo") }),
 		-- SNIPPET: try
 		s(
 			{ trig = "try", desc = "Try again now that you have access to the ______ file." },
@@ -425,10 +337,6 @@ function M.get_markdown_snippets()
 					.. " failures (if any), and repeat until the command is successful."
 			),
 		}),
-		-- SNIPPET: x
-		s({ trig = "x", desc = "macro" }, { t("macro") }),
-		-- SNIPPET: xw
-		s({ trig = "xw", desc = "macro workflow" }, { t("macro workflow") }),
 		-- SNIPPET: yolo
 		s(
 			{ trig = "yolo", desc = "I'll let you figure out how to make this work reliablely." },

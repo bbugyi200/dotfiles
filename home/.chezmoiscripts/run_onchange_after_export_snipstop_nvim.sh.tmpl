@@ -1,0 +1,43 @@
+{{- $src := joinPath .chezmoi.sourceDir "dot_config/snipstop/snippets.yml" -}}
+{{- $hash := "absent" -}}
+{{- if stat $src -}}
+{{-   $hash = include "dot_config/snipstop/snippets.yml" | sha256sum -}}
+{{- end -}}
+#!/bin/sh
+# snippets.yml: {{ $hash }}
+#
+# Export VS Code snippets for Neovim LuaSnip whenever snippets.yml changes.
+set -eu
+
+snipstop_bin=""
+if command -v snipstop >/dev/null 2>&1; then
+  snipstop_bin="$(command -v snipstop)"
+else
+  for candidate in \
+    "${HOME}/.cargo/bin/snipstop" \
+    "${HOME}/bin/snipstop" \
+    "/opt/homebrew/bin/snipstop" \
+    "/usr/local/bin/snipstop"
+  do
+    if [ -x "${candidate}" ]; then
+      snipstop_bin="${candidate}"
+      break
+    fi
+  done
+fi
+
+if [ -z "${snipstop_bin}" ]; then
+  exit 0
+fi
+
+config_path="${SNIPSTOP_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/snipstop/snippets.yml}"
+if [ ! -f "${config_path}" ]; then
+  exit 0
+fi
+
+output_path="${XDG_CACHE_HOME:-$HOME/.cache}/nvim/snipstop/snippets.code-snippets"
+"${snipstop_bin}" export \
+  --format vscode \
+  --vscode-scope markdown,codecompanion,bugged,yaml \
+  --exclude cb,cbb,h \
+  --output "${output_path}"
