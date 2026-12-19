@@ -18,7 +18,7 @@ tags
 {{ if ne .chezmoi.os "darwin" }}
 .config/roost
 {{ end }}
-{{ if and (ne .chezmoi.hostname "athena") (ne .chezmoi.hostname "Kellys-MacBook-Pro") }}
+{{ if and (ne .chezmoi.hostname "athena") (ne .chezmoi.hostname "Kellys-MacBook-Pro") (ne .chezmoi.hostname "apollo") }}
 .cargo/config.toml
 {{ end }}
 {{ if ne .chezmoi.hostname "athena" }}
@@ -30,6 +30,9 @@ bin/doctl_login
 bin/poseidon-cache-watch
 bin/sase-rustc-wrapper
 lib/poseidon_cache.sh
+{{ end }}
+{{ if ne .chezmoi.hostname "apollo" }}
+bin/apollo-rustc-wrapper
 {{ end }}
 {{ if and (ne .chezmoi.hostname "athena") (ne .chezmoi.hostname "apollo") (ne .chezmoi.hostname "Kellys-MacBook-Pro") }}
 .ssh/tailnet.conf

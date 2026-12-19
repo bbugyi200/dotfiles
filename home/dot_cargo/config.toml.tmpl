@@ -4,6 +4,10 @@ build-dir = "{{ .chezmoi.homeDir }}/.cache/sase/tmp/build-targets/cargo-{workspa
 rustc-wrapper = "{{ .chezmoi.homeDir }}/bin/sase-rustc-wrapper"
 jobs = 16
 {{- end }}
+{{- if eq .chezmoi.hostname "apollo" -}}
+[build]
+rustc-wrapper = "{{ .chezmoi.homeDir }}/bin/apollo-rustc-wrapper"
+{{- end }}
 {{- if eq .chezmoi.hostname "Kellys-MacBook-Pro" -}}
 # Mac disk guard (tailnet): keep file:line backtraces, drop variable-level debug
 # info, and drop dependency debug info entirely to slow target/ growth.

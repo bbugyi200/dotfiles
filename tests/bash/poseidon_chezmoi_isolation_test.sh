@@ -1,8 +1,8 @@
 #!/bin/bash
 
 #################################################################################
-# Render Athena-only chezmoi templates as if hostname were Mac or Apollo so     #
-# those machines cannot acquire Poseidon Cargo settings.                        #
+# Render Athena-only chezmoi templates as if hostname were Mac, Apollo or an   #
+# unknown host so only the intended host acquires its Cargo wrapper.            #
 #################################################################################
 
 function render_ignore() {
@@ -17,21 +17,24 @@ function render_cargo() {
     chezmoi execute-template
 }
 
-function test_apollo_ignores_poseidon_files() {
+function test_apollo_gets_cargo_config_without_poseidon() {
   local rendered
   rendered="$(render_ignore apollo)"
-  assert_contains ".cargo/config.toml" "${rendered}"
+  assert_not_contains ".cargo/config.toml" "${rendered}"
+  assert_not_contains "bin/apollo-rustc-wrapper" "${rendered}"
   assert_contains "bin/sase-rustc-wrapper" "${rendered}"
   assert_contains "poseidon-cache-watch.timer" "${rendered}"
+  assert_contains ".config/sccache/config" "${rendered}"
 }
 
-function test_mac_ignores_poseidon_files() {
+function test_mac_ignores_poseidon_and_apollo_files() {
   local rendered
   rendered="$(render_ignore Kellys-MacBook-Pro)"
   assert_not_contains ".cargo/config.toml" "${rendered}"
   assert_contains "bin/poseidon-cache-watch" "${rendered}"
   assert_contains "sccache" "${rendered}"
   assert_contains "poseidon-cache-watch.timer" "${rendered}"
+  assert_contains "bin/apollo-rustc-wrapper" "${rendered}"
 }
 
 function test_athena_does_not_ignore_poseidon_files() {
@@ -39,19 +42,36 @@ function test_athena_does_not_ignore_poseidon_files() {
   rendered="$(render_ignore athena)"
   assert_not_contains ".cargo/config.toml" "${rendered}"
   assert_not_contains "bin/sase-rustc-wrapper" "${rendered}"
+  assert_contains "bin/apollo-rustc-wrapper" "${rendered}"
+}
+
+function test_unknown_host_ignores_both_wrappers_and_cargo() {
+  local rendered
+  rendered="$(render_ignore some-other-host)"
+  assert_contains ".cargo/config.toml" "${rendered}"
+  assert_contains "bin/sase-rustc-wrapper" "${rendered}"
+  assert_contains "bin/apollo-rustc-wrapper" "${rendered}"
 }
 
 function test_cargo_config_renders_athena_and_mac_configs() {
-  local athena apollo mac
+  local athena apollo mac other
   athena="$(render_cargo athena)"
   apollo="$(render_cargo apollo)"
   mac="$(render_cargo Kellys-MacBook-Pro)"
+  other="$(render_cargo some-other-host)"
   assert_contains "build-dir" "${athena}"
   assert_contains "cargo-{workspace-path-hash}" "${athena}"
   assert_contains "sase-rustc-wrapper" "${athena}"
+  assert_not_contains "apollo-rustc-wrapper" "${athena}"
   assert_not_contains "target-dir" "${athena}"
-  assert_equals "" "${apollo}"
+  assert_contains "apollo-rustc-wrapper" "${apollo}"
+  assert_contains "[build]" "${apollo}"
+  assert_not_contains "sase-rustc-wrapper" "${apollo}"
+  assert_not_contains "build-dir" "${apollo}"
+  assert_not_contains "line-tables-only" "${apollo}"
   assert_contains "line-tables-only" "${mac}"
   assert_not_contains "build-dir" "${mac}"
   assert_not_contains "sase-rustc-wrapper" "${mac}"
+  assert_not_contains "apollo-rustc-wrapper" "${mac}"
+  assert_equals "" "${other}"
 }
