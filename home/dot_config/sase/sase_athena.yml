@@ -254,6 +254,8 @@ bob_sase:
   dispatch_ok: [bob-cli, sase, sase-spotify, tailnet, dev]
   dispatch:
     enabled: true
+  gateway:
+    gate_id: true
 
 feature_flags:
   approved_launch: true

@@ -67,9 +67,12 @@ agents:
 agent_card:
   actions: true
   delegate: true
+  gateway_answers: true
+  gateway_url: https://athena.tail297af1.ts.net
 
 agents_dash:
   enabled: true
+  status_bar: true
 
 highlights:
   # Each host drains its own xlib/ with bob ref scan --intake-only.
