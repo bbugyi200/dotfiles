@@ -359,6 +359,7 @@ plugins:
     - bob-mail
     - bob-navigation-hotkeys
     - bob-project-tasks
+    - bob-snippets
     - bob-vim-surround
     - bob-vim-yank-flash
     - task-status-cycler
