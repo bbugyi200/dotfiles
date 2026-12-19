@@ -47,222 +47,6 @@ repos:
         Chezmoi-managed dotfiles and global SASE configuration source. Use `sase repo open` to access a private linked
         workspace when running from a numbered host workspace.
 ace:
-  snippets:
-    # keep-sorted start
-    ac: |-
-      agent clan
-    ace: "`sase tui`"
-    adj: |-
-      Make any adjustments to the requirements you think are warranted, but clearly call these out$1.
-    aif: |-
-      agent instruction file
-    al: |-
-      agent lane
-    amac: "on another machine"
-    amp: |-
-      agent metadata panel
-    artt: |-
-      the "$1" sub-tab of the "Artifacts" tab
-    as: |-
-      agent session
-    atr: |-
-      agent tribe
-    atrp: |-
-      #[atr] panel
-    awe: "agent/workflow entry"
-    axe: "`sase axe`"
-    bd: |-
-      the #{project}-$1 bead
-    can: "Can you $1?"
-    cb: |-
-      ```$1
-      $2
-      ```
-    cbb: |-
-      ````$1
-      $2
-      ````
-    cbi: "`<$1>`"
-    chez: "my chezmoi repo"
-    cmd: "the `$1` command"
-    cmdd: "a new `$1` command"
-    cmt: "`sase commit`"
-    cout: |-
-      the command output below
-    coutt: |-
-      the partial command output below
-    cs: "Patch"
-    ctx: |-
-      see $1 for context
-    di: "the $1 directory"
-    dir: |-
-      the `%$1` directive
-    dor: |-
-      Can you do some research with the goal of helping me decide the best way to implement this? End your analysis with a recommended solution.
-    dorr: |-
-      Can you do some research with the goal of helping me decide the best way to implement this? Also, critique this plan in general. Is this a good idea? Would you take a different approach? Make any adjustments to the requirements that you think are justified but clearly call these out. End your analysis with a recommended solution.
-    drep: "Describe this repo."
-    epic: |-
-      the #{project}-$1 epic bead
-    ev: |-
-      environment variable
-    exed: |-
-      external editors (via LSP support)
-    eya: |-
-      end your analysis with $1
-    fae: |-
-      for an example
-    fax: |-
-      for an example of
-    fe: |-
-      for example
-    fex: |-
-      for example, $1
-    fi: "the $1 file"
-    fix: "Can you help me fix this?"
-    fixs: |-
-      Can you help me fix these issues?
-    fixx: "Can you help me diagnose the root cause of this issue and fix it?"
-    fixxx: |-
-      Can you help me confirm/deny my suspicion, diagnose the true root cause, and fix the issue?
-    fm: |-
-      frontmatter
-    forw: |-
-      {% for chat in wait_chats -%}
-
-      - @{{ chat }}
-
-      {% endif %}
-    gact: "GitHub Actions"
-    gactt: "GitHub Actions is failing with the below error."
-    gh: "GitHub"
-    gha: "GitHub Actions"
-    ghr: |-
-      GitHub repo
-    git: "(see recent, related git commits)"
-    gpti:
-      "Can you use GPT image to generate a$1? Write the image to a new file in the $2."
-    gsn: "`sase tui` snapshot"
-    gsna: "(see the `sase tui` snapshot below)"
-    gsnn: "in the below #[gsn]"
-    gta: 'the "$1" tab in sase''s TUI'
-    gtu: "sase's TUI"
-    h: "http://"
-    hard: |-
-      think hard about $1
-    help: "Can you help me $1?"
-    helpp: "Can you now help me $1?"
-    hi: |-
-      I made some annotations using the Highlights app (on my mac) which can be found in the `~/bob/ref/$1` file.
-    iagree: |-
-      I agree with all of the requirements recommended in that research file.
-    im: "IMPORTANT: "
-    imp: |-
-      Can you help me implement this?
-    iow: |-
-      in other words
-    isfix: |-
-      Is this something we can/should fix? $1
-    jya: "Justify your answer."
-    key: "the `$1` keymap"
-    keys: |-
-      the `$1` and `$2` keymaps $3
-    keyy: "a new `$1` keymap"
-    keyyy: |-
-      the new `$1` / `$2` keymaps
-    logp:
-      "This issue is occurring on another machine that uses the ../sase-google plugin.
-      I've saved a `sase logs` logpack to the ~/tmp/$1/ directory to help you figure
-      this out."
-    ma: |-
-      model alias
-    mf: |-
-      memory file
-    mrp: "Mentor Review panel"
-    n: "%i:"
-    ob: "Obsidian"
-    pan: |-
-      the "$1" panel
-    piw: "prompt composer"
-    prp: "plan review panel"
-    q: |-
-      %q:
-    qp: |-
-      %q(p=$1)
-    r: "%q:$1"
-    rctx: |-
-      Review $1 for context and inspiration$2.
-    rctxp: |-
-      Review the $1__final.md file in the research sidecar repo for context and inspiration before planning. I agree with all of the requirements recommended in that research file (except for any sase memory file changes, which should only be implemented if I approve them or explicitly asked for them in this prompt), but keep in mind that you are responsible for planning and splitting up this work appropriately.
-    rep: |-
-      Make sure your report is concise, easy to understand, and contains great visuals. $1
-    repic: |-
-      Make sure you review #[epic] for related work first and leave notes on the appropriate epic/phase bead(s) if necessary.
-    repr: |-
-      Make sure your report is concise, easy to understand, and contains great visuals. #research %m:@xlarge %q(1.5x,w=0.3) $1
-    res: |-
-      Can you do some research to help me $1?
-    rs: |-
-      #research_swarm:: $1
-    rsa: |-
-      #research_swarm(lead_model=@xxl,gemini=true,image=true,image_model=codex/gpt-6.3-astra,grok=true):: $1
-    s: |-
-      #{project}
-    sa: "sase agent"
-    sab: |-
-      Can you help me finish whatever work remains on the $1 bead and then close it? $2
-    sac: "SASE Admin Center"
-    sact: |-
-      the "$1" tab of the "#[sac]" panel
-    saf: |-
-      The `$1` sase agent just failed. Is there something that we can/should fix here? #if_so_plan Think hard about this.
-    sas: |-
-      Is the `$1` sase agent stalled? #if_so_plan $2
-    sat: |-
-      the `$1` sase agent
-    sc: |-
-      sase config
-    scr: |-
-      sidecar repo
-    scrr: |-
-      #[scrt(research)]
-    scrt: |-
-      the $1 sidecar repo
-    sctx: |-
-      the `SASE CONTEXT` section
-    smo: |-
-      sase monitor
-    ss: |-
-      the $1 screenshot
-    sss: |-
-      the $1 screencast
-    st: |-
-      the stacktrace below
-    tab: |-
-      the "$1" tab
-    td: |-
-      TODO
-    tdd: |-
-      TODO: $1
-    tx: |-
-      the `#$1` macro
-    uw: |-
-      usage window
-    w: "%w"
-    wb: |-
-      %wait(bead=#{project}-$1)
-    work: |-
-      Can you help me complete the work associated with $1? #plan %m:@xlarge $2
-    x: "macro"
-    xm: |-
-      macro memory
-    xp: |-
-      the `#$1` macro
-    xs: "macro skill"
-    xsw: |-
-      macro swarm
-    xw: "macro workflow"
-    # keep-sorted end
   # Tribes assigned by my own macros, not by sase itself. sase bundles
   # display config only for the tribes its own source can assign (default,
   # epic, job, pinned, review); anything else is mine to configure here.
@@ -304,15 +88,6 @@ macros:
       2. Close all of the other task beads with a good reason.
       3. Set some sase variables to express which tasks out of the seven are most
          important in ranked order.
-  bea:
-    snippet: true
-    content:
-      "I want you to lead the design on this one. Just make sure it looks beautiful!"
-  beau:
-    snippet: true
-    content:
-      "I want you to lead the design on this one. Make sure you design this feature so
-      it is intuitive, reliable, and (last but not least) beautiful!"
   codex3: "gpt-5.3-codex"
   codex: "codex/gpt-6.3-astra"
   grill:
@@ -341,12 +116,6 @@ macros:
   m_sonnet: "%model:sonnet"
   m_spark: "%model:codex/gpt-5.3-codex-spark"
   m_swarm: "%{%m:opus | %m:#codex | %m:agy/gemini-4-neon-xhigh}"
-  nvim:
-    snippet: true
-    content: "Neovim (my neovim config lives in my chezmoi repo)"
-  perf:
-    snippet: true
-    content: "Make sure your solution doesn't harm performance at all."
   prs/compare:
     input:
       pr_a: int
@@ -359,9 +128,6 @@ macros:
       that we could improve the accepted PR by integrating parts of the rejected PRs changes (if the PR has a better
       interface or better tests, for example). Do NOT attempt to merge the accepted PR or make any file changes. You job
       is analysis ONLY!
-  rchat:
-    snippet: true
-    content: "Review recent, related sase agent chats for context."
   review_research_comments: |-
     Review the $1.md file in the research sidecar repo for context and inspiration before planning. Make sure you also
     review the annotations I left on this research file, which can be found in the ~/bob/ref/chat/$1.md file.
