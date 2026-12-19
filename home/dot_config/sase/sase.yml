@@ -88,6 +88,10 @@ macros:
       2. Close all of the other task beads with a good reason.
       3. Set some sase variables to express which tasks out of the seven are most
          important in ranked order.
+  bea: "I want you to lead the design on this one. Just make sure it looks beautiful!"
+  beau:
+    "I want you to lead the design on this one. Make sure you design this feature so it
+    is intuitive, reliable, and (last but not least) beautiful!"
   codex3: "gpt-5.3-codex"
   codex: "codex/gpt-6.3-astra"
   grill:
@@ -116,6 +120,8 @@ macros:
   m_sonnet: "%model:sonnet"
   m_spark: "%model:codex/gpt-5.3-codex-spark"
   m_swarm: "%{%m:opus | %m:#codex | %m:agy/gemini-4-neon-xhigh}"
+  nvim: "Neovim (my neovim config lives in my chezmoi repo)"
+  perf: "Make sure your solution doesn't harm performance at all."
   prs/compare:
     input:
       pr_a: int
@@ -128,6 +134,7 @@ macros:
       that we could improve the accepted PR by integrating parts of the rejected PRs changes (if the PR has a better
       interface or better tests, for example). Do NOT attempt to merge the accepted PR or make any file changes. You job
       is analysis ONLY!
+  rchat: "Review recent, related sase agent chats for context."
   review_research_comments: |-
     Review the $1.md file in the research sidecar repo for context and inspiration before planning. Make sure you also
     review the annotations I left on this research file, which can be found in the ~/bob/ref/chat/$1.md file.
