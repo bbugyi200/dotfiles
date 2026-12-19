@@ -17,6 +17,8 @@ local runtime = BobHighlightsTabKeys
 
 local AX_TIMEOUT_SECONDS = 0.4
 local AX_FOCUS_TIMEOUT_SECONDS = 0.25
+local LANDED_TOLERANCE_POINTS = 4
+local MAX_POSITION_PROBES = 6
 
 local EXCLUDED_ROLES = {
 	AXScrollArea = true,
@@ -450,6 +452,82 @@ local function element_frame(element)
 	return { x = x, y = y, w = w, h = h }
 end
 
+local function is_finite(value)
+	return type(value) == "number" and value == value and value ~= math.huge and value ~= -math.huge
+end
+
+local function clamp(value, lo, hi)
+	if value < lo then
+		return lo
+	end
+	if value > hi then
+		return hi
+	end
+	return value
+end
+
+local function usable_frame(frame)
+	return type(frame) == "table"
+		and is_finite(frame.x)
+		and is_finite(frame.y)
+		and is_finite(frame.w)
+		and is_finite(frame.h)
+		and frame.h > 0
+end
+
+local function scroll_target_geometry(page_number, y, area_frame, document_frame, page_frame)
+	if not usable_frame(area_frame) or not usable_frame(document_frame) or not usable_frame(page_frame) then
+		return nil
+	end
+	local fraction = 0
+	if y ~= nil then
+		if not is_finite(y) or y < 0 or y > 1 then
+			return nil
+		end
+		fraction = y
+	end
+	local max_scroll = math.max(0, document_frame.h - area_frame.h)
+	local anchor = page_frame.y + fraction * page_frame.h
+	local offset
+	if page_number == 1 and fraction == 0 then
+		offset = 0
+	else
+		offset = clamp(anchor - document_frame.y, 0, max_scroll)
+	end
+	local value = max_scroll == 0 and 0 or (offset / max_scroll)
+	return {
+		max_scroll = max_scroll,
+		anchor = anchor,
+		offset = offset,
+		value = value,
+		area_top = area_frame.y,
+		area_bottom = area_frame.y + area_frame.h,
+		doc_top = document_frame.y,
+	}
+end
+
+local function page_frame_at(children, page_number)
+	if page_number < 1 or page_number > #children then
+		return nil
+	end
+	local element = children[page_number]
+	if element == nil then
+		return nil
+	end
+	local role = ax_attr(element, "AXRole")
+	if role ~= nil and role ~= "AXPage" then
+		return nil
+	end
+	if tonumber(ax_attr(element, "AXPageIndex")) ~= page_number - 1 then
+		return nil
+	end
+	local frame = element_frame(element)
+	if not usable_frame(frame) then
+		return nil
+	end
+	return frame
+end
+
 local function pdf_page_element(document, page_number)
 	local children = ax_attr(document, "AXChildren")
 	if type(children) ~= "table" then
@@ -646,7 +724,7 @@ local function make_real_adapter(H)
 		return nil
 	end
 
-	local function scroll_to(page_number)
+	local function scroll_to(page_number, y)
 		local area, shared_document = current_pdf_view()
 		if area == nil or shared_document == nil then
 			return false
@@ -656,21 +734,116 @@ local function make_real_adapter(H)
 		local document_frame = element_frame(shared_document)
 		local page_frame = element_frame(page)
 		local bar = vertical_scrollbar(area)
-		if page == nil or area_frame == nil or document_frame == nil or page_frame == nil or bar == nil then
+		if page == nil or bar == nil then
 			return false
 		end
-		local maximum = document_frame.h - area_frame.h
-		local value = 0
-		if page_number ~= 1 and maximum > 0 then
-			value = math.max(0, math.min(1, (page_frame.y - document_frame.y) / maximum))
-		end
-		if type(bar.setAttributeValue) ~= "function" then
+		local geom = scroll_target_geometry(page_number, y, area_frame, document_frame, page_frame)
+		if geom == nil or type(bar.setAttributeValue) ~= "function" then
 			return false
 		end
 		local ok, result = pcall(function()
-			return bar:setAttributeValue("AXValue", value)
+			return bar:setAttributeValue("AXValue", geom.value)
 		end)
-		return ok and result ~= nil
+		return ok and result ~= nil and result ~= false
+	end
+
+	local function viewport_position(info)
+		if type(info) ~= "table" or not is_finite(info.page) or info.page < 1 or info.page % 1 ~= 0 then
+			return nil
+		end
+		local area, shared_document = current_pdf_view()
+		if area == nil or shared_document == nil then
+			return nil
+		end
+		local area_frame = element_frame(area)
+		local document_frame = element_frame(shared_document)
+		local bar = vertical_scrollbar(area)
+		local bar_value = bar ~= nil and tonumber(ax_attr(bar, "AXValue")) or nil
+		if
+			not usable_frame(area_frame)
+			or not usable_frame(document_frame)
+			or not is_finite(bar_value)
+			or bar_value < 0
+			or bar_value > 1
+		then
+			return nil
+		end
+		local children = ax_attr(shared_document, "AXChildren")
+		if type(children) ~= "table" or #children == 0 then
+			return nil
+		end
+		local hint = info.page
+		if hint > #children then
+			return nil
+		end
+		local max_scroll = math.max(0, document_frame.h - area_frame.h)
+		local top = document_frame.y + bar_value * max_scroll
+
+		local probes = 1
+		local hint_frame = page_frame_at(children, hint)
+		if hint_frame == nil then
+			return nil
+		end
+		if top >= hint_frame.y and top <= hint_frame.y + hint_frame.h then
+			return { page = hint, y = clamp((top - hint_frame.y) / hint_frame.h, 0, 1) }
+		end
+
+		if top < hint_frame.y then
+			if hint == 1 then
+				return { page = 1, y = 0 }
+			end
+			local next_page = hint
+			local next_frame = hint_frame
+			local cur = hint - 1
+			while cur >= 1 and probes < MAX_POSITION_PROBES do
+				probes = probes + 1
+				local cur_frame = page_frame_at(children, cur)
+				if cur_frame == nil then
+					return nil
+				end
+				if cur_frame.y + cur_frame.h > next_frame.y + 0.5 then
+					return nil
+				end
+				if top >= cur_frame.y and top <= cur_frame.y + cur_frame.h then
+					return { page = cur, y = clamp((top - cur_frame.y) / cur_frame.h, 0, 1) }
+				end
+				if top > cur_frame.y + cur_frame.h and top < next_frame.y then
+					return { page = next_page, y = 0 }
+				end
+				if cur == 1 and top < cur_frame.y then
+					return { page = 1, y = 0 }
+				end
+				next_page = cur
+				next_frame = cur_frame
+				cur = cur - 1
+			end
+			return nil
+		end
+
+		if hint == #children then
+			return nil
+		end
+		local prev_frame = hint_frame
+		local cur = hint + 1
+		while cur <= #children and probes < MAX_POSITION_PROBES do
+			probes = probes + 1
+			local cur_frame = page_frame_at(children, cur)
+			if cur_frame == nil then
+				return nil
+			end
+			if prev_frame.y + prev_frame.h > cur_frame.y + 0.5 then
+				return nil
+			end
+			if top > prev_frame.y + prev_frame.h and top < cur_frame.y then
+				return { page = cur, y = 0 }
+			end
+			if top >= cur_frame.y and top <= cur_frame.y + cur_frame.h then
+				return { page = cur, y = clamp((top - cur_frame.y) / cur_frame.h, 0, 1) }
+			end
+			prev_frame = cur_frame
+			cur = cur + 1
+		end
+		return nil
 	end
 
 	local function scroll_geometry()
@@ -721,22 +894,50 @@ local function make_real_adapter(H)
 		return ok and result ~= false and result ~= nil
 	end
 
-	local function landed(page_number)
+	local function landed(page_number, y)
 		local area, shared_document = current_pdf_view()
 		if area == nil or shared_document == nil then
 			return false
 		end
 		local page_frame = element_frame(pdf_page_element(shared_document, page_number))
 		local area_frame = element_frame(area)
-		if page_frame == nil or area_frame == nil then
+		if not usable_frame(page_frame) or not usable_frame(area_frame) then
 			return false
 		end
-		local page_bottom = page_frame.y + page_frame.h
-		local area_bottom = area_frame.y + area_frame.h
-		local midpoint = area_frame.y + area_frame.h / 2
-		local covers_midpoint = page_frame.y <= midpoint and page_bottom >= midpoint
-		local entirely_visible = page_frame.y >= area_frame.y and page_bottom <= area_bottom
-		return covers_midpoint or entirely_visible
+		if y == nil then
+			local page_bottom = page_frame.y + page_frame.h
+			local area_bottom = area_frame.y + area_frame.h
+			local midpoint = area_frame.y + area_frame.h / 2
+			local covers_midpoint = page_frame.y <= midpoint and page_bottom >= midpoint
+			local entirely_visible = page_frame.y >= area_frame.y and page_bottom <= area_bottom
+			return covers_midpoint or entirely_visible
+		end
+		local document_frame = element_frame(shared_document)
+		local geom = scroll_target_geometry(page_number, y, area_frame, document_frame, page_frame)
+		if geom == nil then
+			return false
+		end
+		local anchor_visible = geom.anchor >= geom.area_top - LANDED_TOLERANCE_POINTS
+			and geom.anchor <= geom.area_bottom + LANDED_TOLERANCE_POINTS
+		if not anchor_visible then
+			return false
+		end
+		if geom.max_scroll == 0 then
+			return true
+		end
+		local bar = vertical_scrollbar(area)
+		local raw_bar_value = bar ~= nil and ax_attr(bar, "AXValue") or nil
+		local actual_offset
+		if raw_bar_value ~= nil then
+			local bar_value = tonumber(raw_bar_value)
+			if not is_finite(bar_value) or bar_value < 0 or bar_value > 1 then
+				return false
+			end
+			actual_offset = bar_value * geom.max_scroll
+		else
+			actual_offset = area_frame.y - geom.doc_top
+		end
+		return math.abs(actual_offset - geom.offset) <= LANDED_TOLERANCE_POINTS
 	end
 
 	local function menu_step(direction)
@@ -765,6 +966,7 @@ local function make_real_adapter(H)
 		document = document,
 		has_document = has_document,
 		page_info = page_info,
+		viewport_position = viewport_position,
 		has_pdf_view = has_pdf_view,
 		scroll_to = scroll_to,
 		scroll_geometry = scroll_geometry,
@@ -1088,6 +1290,7 @@ function M.start(options)
 			runtime.page_running = true
 			local page_deps = {
 				page_info = adapter.page_info,
+				viewport_position = adapter.viewport_position,
 				scroll_to = adapter.scroll_to,
 				scroll_to_visible = adapter.scroll_to_visible,
 				landed = adapter.landed,
@@ -1288,6 +1491,7 @@ function M.start(options)
 				dispatch_page({
 					kind = "goto",
 					target = request.page,
+					y = request.y,
 					origin = "url",
 					document = request.path,
 				})
@@ -1597,6 +1801,7 @@ function M.start(options)
 	runtime._deps_for_tests = deps
 	runtime._page_deps_for_tests = {
 		page_info = adapter.page_info,
+		viewport_position = adapter.viewport_position,
 		scroll_to = adapter.scroll_to,
 		scroll_to_visible = adapter.scroll_to_visible,
 		landed = adapter.landed,

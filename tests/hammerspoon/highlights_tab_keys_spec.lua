@@ -506,31 +506,54 @@ local function make_pdf_view(env, options)
 		page = options.page or 10,
 		count = options.count or 44,
 		document = options.document or "file:///papers/the_ai_native_sdlc_playbook.pdf",
-		area_y = 100,
-		area_h = 500,
-		page_h = 800,
-		gap = 20,
+		area_y = options.area_y or 100,
+		area_h = options.area_h or 500,
+		page_h = options.page_h or 800,
+		gap = options.gap or 20,
+		top_pad = options.top_pad or 0,
+		bottom_pad = options.bottom_pad or 0,
 		offset = 0,
+		bar_writes = 0,
+		scroll_to_visible_calls = 0,
+		page_attr_reads = 0,
 	}
 	local function step()
 		return state.page_h + state.gap
 	end
 	local function document_height()
-		return state.count * state.page_h + (state.count - 1) * state.gap
+		return state.top_pad + state.count * state.page_h + (state.count - 1) * state.gap + state.bottom_pad
 	end
 	local function maximum()
 		return math.max(0, document_height() - state.area_h)
 	end
 	local function page_top(index)
-		return state.area_y + (index - 1) * step() - state.offset
+		return state.area_y + state.top_pad + (index - 1) * step() - state.offset
 	end
 	local function current_page()
+		if options.title_override ~= nil then
+			if type(options.title_override) == "function" then
+				return options.title_override(state)
+			end
+			return options.title_override
+		end
+		if options.midpoint_title == true then
+			return math.min(state.count, math.max(1, math.floor((state.offset + state.area_h / 2) / step()) + 1))
+		end
 		return math.min(state.count, math.floor(state.offset / step()) + 1)
 	end
-	state.offset = math.min(maximum(), math.max(0, (state.page - 1) * step()))
+	if options.offset ~= nil then
+		state.offset = options.offset
+	else
+		state.offset = math.min(maximum(), math.max(0, state.top_pad + (state.page - 1) * step()))
+	end
 	local pages = {}
 	for index = 1, state.count do
 		local page = make_ax_element({ AXRole = "AXPage", AXPageIndex = index - 1 })
+		local base_attr = page.attributeValue
+		function page:attributeValue(name)
+			state.page_attr_reads = state.page_attr_reads + 1
+			return base_attr(self, name)
+		end
 		page._attrs["AXFrame"] = function()
 			return { x = 0, y = page_top(index), w = 600, h = state.page_h }
 		end
@@ -539,14 +562,16 @@ local function make_pdf_view(env, options)
 		end
 		page._attrs["AXSize"] = { w = 600, h = state.page_h }
 		function page:performAction(action)
+			state.scroll_to_visible_calls = state.scroll_to_visible_calls + 1
 			if action ~= "AXScrollToVisible" or options.ignore_visible then
 				return false
 			end
-			state.offset = math.min(maximum(), math.max(0, (index - 1) * step()))
+			state.offset = math.min(maximum(), math.max(0, state.top_pad + (index - 1) * step()))
 			return true
 		end
 		pages[index] = page
 	end
+	state.pages = pages
 	local document = make_ax_element({ AXSubrole = "AXSharedDocumentContainer" })
 	document._attrs["AXChildren"] = function()
 		return pages
@@ -560,6 +585,7 @@ local function make_pdf_view(env, options)
 	document._attrs["AXSize"] = function()
 		return { w = 600, h = document_height() }
 	end
+	state.document_element = document
 	local bar = make_ax_element({ AXRole = "AXScrollBar", AXOrientation = "AXVerticalOrientation" })
 	bar._attrs["AXValue"] = function()
 		if maximum() == 0 then
@@ -568,6 +594,7 @@ local function make_pdf_view(env, options)
 		return state.offset / maximum()
 	end
 	function bar:setAttributeValue(name, value)
+		state.bar_writes = state.bar_writes + 1
 		if name ~= "AXValue" then
 			return false
 		end
@@ -1631,5 +1658,143 @@ describe("Highlights tab keys runtime", function()
 		assert.equals(0, #env.alerts)
 		assert.equals(0, state.scroll_calls or 0)
 		assert.is_nil(env.url_handlers["bob-highlights-page"])
+	end)
+
+	it("lands anchored URL links with midpoint title shift and restores exact offsets on Ctrl-O/Ctrl-I", function()
+		env = setup({ focused = make_focused(111, "AXUnknown") })
+		local start_offset = 7 * 820 + 0.12 * 800
+		local state = make_pdf_view(env, {
+			count = 23,
+			area_h = 600,
+			page_h = 800,
+			gap = 20,
+			offset = start_offset,
+			document = "file:///Users/me/choice_field_rules_and_root_albums.pdf",
+			midpoint_title = true,
+		})
+		start_with_real_adapter(env)
+		assert.is_function(_G.BobHighlightsTabKeys._page_deps_for_tests.viewport_position)
+
+		request_page(env, {
+			path = "/Users/me/choice_field_rules_and_root_albums.pdf",
+			page = "13",
+			y = "0.713182",
+		})
+		env.drain()
+
+		assert.is_true(math.abs(state.offset - 10410.5456) < 0.01)
+		assert.equals(14, math.floor((state.offset + state.area_h / 2) / 820) + 1)
+		assert.equals(1, state.bar_writes)
+		assert.equals(0, state.scroll_to_visible_calls)
+		assert.equals("Page 13 of 23 · ⌃O back to p. 8", env.alerts[#env.alerts].message)
+
+		assert.is_true(tap_ctrl_o(env))
+		env.drain()
+		assert.is_true(math.abs(state.offset - start_offset) < 0.01)
+
+		assert.is_true(tap_ctrl_i(env))
+		env.drain()
+		assert.is_true(math.abs(state.offset - 10410.5456) < 0.01)
+	end)
+
+	it("rejects missed anchors and bounds viewport_position across gaps, missing frames, and title skew", function()
+		env = setup({ focused = make_focused(111, "AXUnknown") })
+		local state = make_pdf_view(env, {
+			page = 13,
+			count = 23,
+			area_h = 600,
+			page_h = 800,
+			gap = 20,
+			ignore_bar = true,
+			midpoint_title = true,
+		})
+		start_with_real_adapter(env)
+		local deps = _G.BobHighlightsTabKeys._page_deps_for_tests
+
+		-- Page 13 is at its top; anchor at 0.1 is visible in viewport but 80 pt off target.
+		assert.is_false(deps.landed(13, 0.1))
+
+		-- Inter-page gap snaps to next page at zero.
+		state.offset = 12 * 800 + 11 * 20 + 10
+		local gap_pos = deps.viewport_position(deps.page_info())
+		assert.same({ page = 13, y = 0 }, gap_pos)
+
+		-- Missing frame returns nil.
+		local saved_frame = state.pages[13]._attrs["AXFrame"]
+		local saved_pos = state.pages[13]._attrs["AXPosition"]
+		state.pages[13]._attrs["AXFrame"] = nil
+		state.pages[13]._attrs["AXPosition"] = nil
+		assert.is_nil(deps.viewport_position(deps.page_info()))
+		state.pages[13]._attrs["AXFrame"] = saved_frame
+		state.pages[13]._attrs["AXPosition"] = saved_pos
+
+		-- Large title discrepancy stops within bounded probes without walking the whole PDF.
+		state.offset = 0
+		local reads_before = state.page_attr_reads
+		local skewed = deps.viewport_position({ page = 20, count = 23, document = "/paper.pdf" })
+		local reads_used = state.page_attr_reads - reads_before
+		assert.is_nil(skewed)
+		assert.is_true(reads_used < 20)
+	end)
+
+	it("handles Page 1 offsets, bottom clamp on Page 23, plain Page 4, and invalid y logging", function()
+		env = setup({ focused = make_focused(111, "AXUnknown") })
+		local state = make_pdf_view(env, {
+			page = 8,
+			count = 23,
+			area_h = 600,
+			page_h = 800,
+			gap = 20,
+			top_pad = 24,
+			document = "file:///Users/me/Secret%20Paper.pdf",
+			midpoint_title = true,
+		})
+		start_with_real_adapter(env)
+
+		-- Page 1 with y = "0.6" includes leading padding.
+		request_page(env, { path = "/Users/me/Secret Paper.pdf", page = "1", y = "0.6" })
+		env.drain()
+		assert.is_true(math.abs(state.offset - (24 + 0.6 * 800)) < 0.01)
+
+		-- Page 1 with explicit zero preserves leading margin at offset 0.
+		request_page(env, { path = "/Users/me/Secret Paper.pdf", page = "1", y = "0" })
+		env.drain()
+		assert.equals(0, state.offset)
+
+		-- Page 23 at "0.9" clamps to AXValue = 1 (offset 18264 with top_pad 24) and passes verification.
+		request_page(env, { path = "/Users/me/Secret Paper.pdf", page = "23", y = "0.9" })
+		env.drain()
+		local max_offset = 24 + 23 * 800 + 22 * 20 - 600
+		assert.equals(max_offset, state.offset)
+		assert.equals(1, env.pdf_bar:attributeValue("AXValue"))
+		local deps = _G.BobHighlightsTabKeys._page_deps_for_tests
+		local bottom_pos = deps.viewport_position(deps.page_info())
+		assert.equals(23, bottom_pos.page)
+		assert.is_true(math.abs(bottom_pos.y - 0.25) < 1e-6)
+
+		-- Jump to Page 4 without y (plain page-top behavior), then Ctrl-O restores the exact bottom position.
+		request_page(env, { path = "/Users/me/Secret Paper.pdf", page = "4" })
+		env.drain()
+		assert.is_true(math.abs(state.offset - (24 + 3 * 820)) < 0.01)
+
+		assert.is_true(tap_ctrl_o(env))
+		env.drain()
+		assert.is_true(math.abs(state.offset - max_offset) < 0.01)
+
+		-- Invalid y logs reason without path or scroll.
+		local writes_before = state.bar_writes
+		local offset_before = state.offset
+		request_page(env, { path = "/Users/me/Secret Paper.pdf", page = "4", y = "-0.1" })
+		env.drain()
+		assert.equals(writes_before, state.bar_writes)
+		assert.equals(offset_before, state.offset)
+		local log_text = ""
+		for _, call in ipairs(env.logs) do
+			for _, part in ipairs(call) do
+				log_text = log_text .. tostring(part)
+			end
+		end
+		assert.is_truthy(log_text:find("invalid y", 1, true))
+		assert.is_nil(log_text:find("/Users/me/Secret Paper.pdf", 1, true))
 	end)
 end)

@@ -4,6 +4,7 @@ local M = {}
 M.KEY_TIMEOUT_SECONDS = 1.0
 M.MAX_COUNT_DIGITS = 6
 M.MAX_JUMPS = 100
+M.POSITION_EPSILON = 1e-3
 M.POLL_SECONDS = 0.05
 M.LAND_TIMEOUT_SECONDS = 0.75
 M.PAGE_REQUEST_POLL_SECONDS = 0.1
@@ -204,7 +205,22 @@ function M.parse_page_request(params)
 	if page == nil or page < 1 or page > 999999 then
 		return nil, "invalid page"
 	end
-	return { path = path, page = page }
+	local raw_y = params.y
+	local y = nil
+	if raw_y ~= nil and raw_y ~= "" then
+		if type(raw_y) ~= "string" then
+			return nil, "invalid y"
+		end
+		if raw_y:match("^%d+$") == nil and raw_y:match("^%d+%.%d*$") == nil and raw_y:match("^%.%d+$") == nil then
+			return nil, "invalid y"
+		end
+		local parsed_y = tonumber(raw_y)
+		if parsed_y == nil or parsed_y ~= parsed_y or parsed_y < 0 or parsed_y > 1 then
+			return nil, "invalid y"
+		end
+		y = parsed_y
+	end
+	return { path = path, page = page, y = y }
 end
 
 --- Compare two decoded paths by device/inode when available, otherwise by path.
@@ -262,9 +278,63 @@ function M.page_request_step(state, observation)
 	return "wait"
 end
 
---- Add a page to one document's bounded, duplicate-free jump stack.
-function M.push_jump(jumps, document, page)
-	if type(jumps) ~= "table" or type(document) ~= "string" or document == "" or type(page) ~= "number" then
+local function is_finite(value)
+	return type(value) == "number" and value == value and value ~= math.huge and value ~= -math.huge
+end
+
+local function normalize_position(entry, y_override)
+	if type(entry) == "number" then
+		if not is_finite(entry) or entry < 1 or entry % 1 ~= 0 then
+			return nil
+		end
+		if y_override ~= nil then
+			if not is_finite(y_override) or y_override < 0 or y_override > 1 then
+				return nil
+			end
+			return { page = entry, y = y_override }
+		end
+		return entry
+	end
+	if type(entry) == "table" and is_finite(entry.page) and entry.page >= 1 and entry.page % 1 == 0 then
+		local y = y_override ~= nil and y_override or entry.y
+		if y == nil then
+			return entry.page
+		end
+		if not is_finite(y) or y < 0 or y > 1 then
+			return nil
+		end
+		return { page = entry.page, y = y }
+	end
+	return nil
+end
+
+local function position_parts(entry)
+	if type(entry) == "number" then
+		return entry, 0
+	end
+	if type(entry) == "table" and type(entry.page) == "number" then
+		local y = type(entry.y) == "number" and entry.y or 0
+		return entry.page, y
+	end
+	return nil, nil
+end
+
+local function same_position(a, b)
+	local page_a, y_a = position_parts(a)
+	local page_b, y_b = position_parts(b)
+	if page_a == nil or page_b == nil then
+		return false
+	end
+	return page_a == page_b and math.abs(y_a - y_b) <= M.POSITION_EPSILON
+end
+
+--- Add a position (integer page or `{ page, y }`) to one document's bounded, duplicate-free jump stack.
+function M.push_jump(jumps, document, position, y)
+	if type(jumps) ~= "table" or type(document) ~= "string" or document == "" then
+		return false
+	end
+	local entry = normalize_position(position, y)
+	if entry == nil then
 		return false
 	end
 	local stack = jumps[document]
@@ -272,10 +342,10 @@ function M.push_jump(jumps, document, page)
 		stack = {}
 		jumps[document] = stack
 	end
-	if stack[#stack] == page then
+	if same_position(stack[#stack], entry) then
 		return false
 	end
-	stack[#stack + 1] = page
+	stack[#stack + 1] = entry
 	while #stack > M.MAX_JUMPS do
 		table.remove(stack, 1)
 	end
@@ -356,7 +426,7 @@ function M.scroll(batch, deps)
 	return { status = "failed", kind = "scroll", reason = set_reason or "the PDF didn't scroll" }
 end
 
---- Pop the newest page not equal to the current page.
+--- Pop the newest entry not equal to the current position, returning `page, y`.
 function M.pop_jump(jumps, document, current)
 	if type(jumps) ~= "table" or type(document) ~= "string" then
 		return nil
@@ -365,10 +435,24 @@ function M.pop_jump(jumps, document, current)
 	if type(stack) ~= "table" then
 		return nil
 	end
-	while #stack > 0 and stack[#stack] == current do
-		table.remove(stack)
+	while #stack > 0 do
+		local top = stack[#stack]
+		if current ~= nil and same_position(top, current) then
+			table.remove(stack)
+		elseif normalize_position(top) == nil then
+			table.remove(stack)
+		else
+			break
+		end
 	end
-	return table.remove(stack)
+	local popped = table.remove(stack)
+	if type(popped) == "number" then
+		return popped, nil
+	end
+	if type(popped) == "table" and type(popped.page) == "number" then
+		return popped.page, popped.y
+	end
+	return nil
 end
 
 local function call(fn, ...)
@@ -399,6 +483,26 @@ local function safe_now(deps)
 		return value
 	end
 	return os.clock()
+end
+
+local function read_departure(deps, info)
+	if type(deps.viewport_position) == "function" then
+		local ok, pos = call(deps.viewport_position, info)
+		if
+			ok
+			and type(pos) == "table"
+			and is_finite(pos.page)
+			and pos.page >= 1
+			and pos.page <= info.count
+			and pos.page % 1 == 0
+			and is_finite(pos.y)
+			and pos.y >= 0
+			and pos.y <= 1
+		then
+			return { page = pos.page, y = pos.y }
+		end
+	end
+	return info.page
 end
 
 --- Run a page jump, polling the title and geometry until one mechanism lands.
@@ -432,7 +536,11 @@ function M.run(command, history, deps, on_done)
 		finish({ status = "failed", kind = command.kind, reason = "couldn't read Highlights' page number" })
 		return
 	end
+	local departure = read_departure(deps, info)
+	local departure_page = type(departure) == "table" and departure.page or departure
+
 	local target = command.target
+	local target_y = nil
 	if command.kind == "goto" then
 		if target == "first" then
 			target = 1
@@ -443,14 +551,17 @@ function M.run(command, history, deps, on_done)
 			finish({ status = "out_of_range", kind = "goto", page = target, count = info.count, from = info.page })
 			return
 		end
+		if is_finite(command.y) and command.y >= 0 and command.y <= 1 then
+			target_y = command.y
+		end
 	elseif command.kind == "back" then
-		target = M.pop_jump(history.back, info.document, info.page)
+		target, target_y = M.pop_jump(history.back, info.document, departure)
 		if target == nil then
 			finish({ status = "empty", kind = "back", page = nil, count = info.count, from = info.page })
 			return
 		end
 	elseif command.kind == "forward" then
-		target = M.pop_jump(history.forward, info.document, info.page)
+		target, target_y = M.pop_jump(history.forward, info.document, departure)
 		if target == nil then
 			finish({ status = "empty", kind = "forward", page = nil, count = info.count, from = info.page })
 			return
@@ -460,38 +571,64 @@ function M.run(command, history, deps, on_done)
 		return
 	end
 
+	local result_from = target_y ~= nil and departure_page or info.page
+
 	local function record_landed()
 		if command.kind == "goto" then
-			if target ~= info.page then
-				M.push_jump(history.back, info.document, info.page)
+			local changed
+			if target_y ~= nil then
+				changed = not same_position(departure, { page = target, y = target_y })
+			else
+				changed = target ~= info.page
+			end
+			if changed then
+				M.push_jump(history.back, info.document, departure)
 				history.forward[info.document] = nil
 			end
 		elseif command.kind == "back" then
-			M.push_jump(history.forward, info.document, info.page)
+			M.push_jump(history.forward, info.document, departure)
 		elseif command.kind == "forward" then
-			M.push_jump(history.back, info.document, info.page)
+			M.push_jump(history.back, info.document, departure)
 		end
 	end
 
 	local function failed(reason)
+		local restore = target_y ~= nil and { page = target, y = target_y } or target
 		if command.kind == "back" then
-			M.push_jump(history.back, info.document, target)
+			M.push_jump(history.back, info.document, restore)
 		elseif command.kind == "forward" then
-			M.push_jump(history.forward, info.document, target)
+			M.push_jump(history.forward, info.document, restore)
 		end
 		finish({
 			status = "failed",
 			kind = command.kind,
 			page = target,
 			count = info.count,
-			from = info.page,
+			from = result_from,
 			reason = reason,
 		})
 	end
 
+	local expected_document = command.document or info.document
+	local function is_same_document(current)
+		if current == nil then
+			return false
+		end
+		if type(deps.same_document) == "function" then
+			local same_ok, same = call(deps.same_document, current.document, expected_document)
+			return same_ok and same == true
+		end
+		return current.document == expected_document
+	end
+
+	local function anchor_landed(y)
+		local landed_ok, landed = call(deps.landed, target, y)
+		return landed_ok and landed == true
+	end
+
 	local attempts = {
-		{ name = "scroll_bar", fn = deps.scroll_to },
-		{ name = "scroll_to_visible", fn = deps.scroll_to_visible },
+		{ name = "scroll_bar", fn = deps.scroll_to, y = target_y },
+		{ name = "scroll_to_visible", fn = deps.scroll_to_visible, y = nil },
 	}
 	local function complete(via)
 		record_landed()
@@ -500,7 +637,7 @@ function M.run(command, history, deps, on_done)
 			kind = command.kind,
 			page = target,
 			count = info.count,
-			from = info.page,
+			from = result_from,
 			via = via,
 			origin = command.origin,
 		})
@@ -516,18 +653,17 @@ function M.run(command, history, deps, on_done)
 				return
 			end
 			local current = read_page_info(deps)
-			local same_document = false
-			if current ~= nil then
-				if type(deps.same_document) == "function" then
-					local same_ok, same = call(deps.same_document, current.document, command.document or info.document)
-					same_document = same_ok and same == true
-				else
-					same_document = current.document == (command.document or info.document)
+			local same_document = is_same_document(current)
+			if same_document then
+				if via == "scroll_bar" and target_y ~= nil then
+					if not anchor_landed(target_y) then
+						run_attempts(false)
+						return
+					end
+				elseif current.page ~= target then
+					run_attempts(false)
+					return
 				end
-			end
-			if same_document and current.page ~= target then
-				run_attempts(false)
-				return
 			end
 			complete(via)
 		end
@@ -546,7 +682,17 @@ function M.run(command, history, deps, on_done)
 				failed(started_count == 0 and "couldn't find the PDF view" or "didn't reach page " .. tostring(target))
 				return
 			end
-			local ok, started = call(attempt.fn, target)
+			local precheck = read_page_info(deps)
+			if precheck ~= nil and not is_same_document(precheck) then
+				failed("the PDF changed")
+				return
+			end
+			local ok, started
+			if attempt.y ~= nil then
+				ok, started = call(attempt.fn, target, attempt.y)
+			else
+				ok, started = call(attempt.fn, target)
+			end
 			if not ok or started ~= true then
 				attempt_next()
 				return
@@ -558,8 +704,20 @@ function M.run(command, history, deps, on_done)
 					return
 				end
 				local current = read_page_info(deps)
-				local landed_ok, landed = call(deps.landed, target)
-				if (current ~= nil and current.page == target) or (landed_ok and landed == true) then
+				if current ~= nil and not is_same_document(current) then
+					failed("the PDF changed")
+					return
+				end
+				local is_landed = false
+				if current ~= nil and is_same_document(current) then
+					if attempt.y ~= nil then
+						is_landed = anchor_landed(attempt.y)
+					else
+						local landed_ok, landed = call(deps.landed, target)
+						is_landed = (current.page == target) or (landed_ok and landed == true)
+					end
+				end
+				if is_landed then
 					if attempt.name == "scroll_to_visible" then
 						call(deps.log, "Highlights page scroll-bar jump missed; AXScrollToVisible landed")
 					end

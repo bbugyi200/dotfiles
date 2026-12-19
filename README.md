@@ -399,17 +399,21 @@ pages and scroll through the document:
 | `⌃O`   | Jump back through jumps       |
 | `⌃I`   | Jump forward again after `⌃O` |
 
-Each jump goes to the top of the page. N is the physical page number shown in
-Highlights' `Page N of M` title, not a printed page label. A count outside `1–M` shows
-an alert and does not move. Finish a sequence within 1 s of its previous key.
+Each `gg`, `G`, `<N>g`, and `<N>G` jump goes to the top of the page. N is the physical
+page number shown in Highlights' `Page N of M` title, not a printed page label. A count
+outside `1–M` shows an alert and does not move. Finish a sequence within 1 s of its
+previous key.
 
 For example, on page 30, `2g` jumps to page 2 and `⌃O` returns to page 30. `⌃O` keeps
 walking back through earlier jumps; when there are no earlier jumps it shows
 `No earlier page`. `⌃I` goes forward again through the pages `⌃O` walked back over; when
-there are no later pages it shows `No later page`. A new `gg`, `G`, or `<N>g` jump
-clears the pages ahead. The history is per PDF, records only jumps made with these keys,
-and lives in memory, so a Hammerspoon reload or restart may forget it. `⌃I` is Control-I
-and does not interfere with `⌃⇥` tab switching.
+there are no later pages it shows `No later page`. When live scrollbar geometry is
+readable, `⌃O` and `⌃I` record and restore the measured vertical position (falling back
+to the page top if geometry is unavailable). A new `gg`, `G`, `<N>g`, or verified URL
+jump clears the pages ahead. The history is per PDF, records only jumps made with these
+keys or `bob-highlights-page` URL requests, and lives in memory, so a Hammerspoon reload
+or restart may forget it. `⌃I` is Control-I and does not interfere with `⌃⇥` tab
+switching.
 
 These keys type normally in text fields, the Bob Refs panel, and windows without a PDF.
 Keep Bob Mac Capture's “In Highlights, open Bob Refs with” setting at Command-O or Off;
@@ -431,12 +435,16 @@ Control-D, Control-E, and Control-Y keep their usual text-editing meaning there.
 
 ### Open at a page from Obsidian
 
-Obsidian can request a physical page with
-`hammerspoon://bob-highlights-page?path=<encoded absolute PDF path>&page=<N>`. The
-handler acts only on that exact PDF when it is already in front in Highlights; it never
-opens files or launches apps. After the verified jump, Highlights alerts `Page 4 of 44`.
-When the jump moved from another page, the alert adds ` · ⌃O back to p. 30`, and `⌃O`
-returns to the page Highlights had restored before the request.
+Obsidian and Bob Mac Capture can request a physical page with
+`hammerspoon://bob-highlights-page?path=<encoded absolute PDF path>&page=<N>[&y=<0..1>]`.
+The optional `y` parameter is a top-to-bottom normalized page fraction in `[0, 1]` used
+by Bob Mac Capture link hints to land at an internal `/GoTo` anchor; omitting `y` (used
+by Obsidian and plain page requests) retains page-top navigation. Both this receiver and
+Bob Mac Capture must be updated for anchored handoffs. The handler acts only on that
+exact PDF when it is already in front in Highlights; it never opens files or launches
+apps. After a verified jump, Highlights alerts `Page 4 of 44`. When the jump moved from
+another page, the alert adds ` · ⌃O back to p. 30` (using the measured departure page
+for anchored jumps), and `⌃O` / `⌃I` restore the measured positions when available.
 
 ## Internet ping menu bar
 

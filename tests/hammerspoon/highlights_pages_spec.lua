@@ -27,8 +27,13 @@ local function run_fake(M, command, state, overrides)
 		now = 0,
 		queue = {},
 		logs = {},
-		calls = { scroll_to = 0, scroll_to_visible = 0 },
+		done_count = 0,
+		calls = { scroll_to = 0, scroll_to_visible = 0, landed = 0 },
+		args = { scroll_to = {}, scroll_to_visible = {}, landed = {} },
 	}
+	local function record(list, ...)
+		table.insert(list, { n = select("#", ...), ... })
+	end
 	local deps = {
 		page_info = overrides.page_info or function()
 			if state.read_error then
@@ -36,22 +41,48 @@ local function run_fake(M, command, state, overrides)
 			end
 			return { page = state.page, count = state.count, document = state.document or "/paper.pdf" }
 		end,
-		scroll_to = overrides.scroll_to or function(page)
+		viewport_position = overrides.viewport_position,
+		same_document = overrides.same_document,
+		scroll_to = function(...)
 			env.calls.scroll_to = env.calls.scroll_to + 1
+			record(env.args.scroll_to, ...)
+			if overrides.scroll_to then
+				return overrides.scroll_to(...)
+			end
+			local page, y = ...
 			if overrides.primary_lands ~= false then
 				state.page = page
+				state.y = y
 			end
 			return overrides.primary_result ~= false
 		end,
-		scroll_to_visible = overrides.scroll_to_visible or function(page)
+		scroll_to_visible = function(...)
 			env.calls.scroll_to_visible = env.calls.scroll_to_visible + 1
+			record(env.args.scroll_to_visible, ...)
+			if overrides.scroll_to_visible then
+				return overrides.scroll_to_visible(...)
+			end
+			local page = ...
 			if overrides.fallback_lands == true then
 				state.page = page
+				state.y = 0
 			end
 			return overrides.fallback_result ~= false
 		end,
-		landed = overrides.landed or function(page)
-			return state.page == page
+		landed = function(...)
+			env.calls.landed = env.calls.landed + 1
+			record(env.args.landed, ...)
+			if overrides.landed then
+				return overrides.landed(...)
+			end
+			local page, y = ...
+			if state.page ~= page then
+				return false
+			end
+			if y ~= nil then
+				return type(state.y) == "number" and math.abs(state.y - y) <= 1e-3
+			end
+			return true
 		end,
 		after = function(seconds, fn)
 			table.insert(env.queue, { seconds = seconds, fn = fn })
@@ -68,6 +99,7 @@ local function run_fake(M, command, state, overrides)
 		state.history = M.new_history()
 	end
 	M.run(command, state.history, deps, function(value)
+		env.done_count = env.done_count + 1
 		result = value
 	end)
 	local steps = 0
@@ -75,6 +107,9 @@ local function run_fake(M, command, state, overrides)
 		steps = steps + 1
 		local queued = table.remove(env.queue, 1)
 		env.now = env.now + queued.seconds
+		if type(overrides.before_tick) == "function" then
+			overrides.before_tick(steps, env, state)
+		end
 		queued.fn()
 	end
 	assert.is_true(steps < 100, "runner queue should drain")
@@ -417,7 +452,7 @@ describe("Highlights page keys", function()
 	end)
 
 	describe("page URL requests", function()
-		it("accepts an absolute PDF path and a bounded decimal page", function()
+		it("accepts an absolute PDF path, a bounded decimal page, and optional y", function()
 			assert.same(
 				{ path = "/papers/a b.PDF", page = 999999 },
 				M.parse_page_request({
@@ -425,6 +460,52 @@ describe("Highlights page keys", function()
 					page = "999999",
 				})
 			)
+			for _, case in ipairs({
+				{ raw = nil, expected = nil },
+				{ raw = "", expected = nil },
+				{ raw = "0", expected = 0 },
+				{ raw = "0.000000", expected = 0 },
+				{ raw = "1", expected = 1 },
+				{ raw = "1.", expected = 1 },
+				{ raw = ".5", expected = 0.5 },
+				{ raw = "0.713182", expected = 0.713182 },
+			}) do
+				local parsed, reason = M.parse_page_request({
+					path = "/papers/a b.PDF",
+					page = "13",
+					y = case.raw,
+				})
+				assert.is_nil(reason)
+				assert.equals("/papers/a b.PDF", parsed.path)
+				assert.equals(13, parsed.page)
+				assert.equals(case.expected, parsed.y)
+			end
+		end)
+
+		it("rejects malformed y parameters with invalid y", function()
+			for _, bad_y in ipairs({
+				".",
+				"0.1.2",
+				"+0.5",
+				"-0.1",
+				"1.01",
+				"abc",
+				"1e-3",
+				" 0.5 ",
+				"nan",
+				"inf",
+				0.5,
+				true,
+				{},
+			}) do
+				local request, reason = M.parse_page_request({
+					path = "/papers/paper.pdf",
+					page = "13",
+					y = bad_y,
+				})
+				assert.is_nil(request)
+				assert.equals("invalid y", reason)
+			end
 		end)
 
 		it("rejects missing, relative, non-PDF, NUL, and malformed page parameters", function()
@@ -548,6 +629,27 @@ describe("Highlights page keys", function()
 			local jumps = { ["/paper.pdf"] = { 1, 2, 3, 3 } }
 			assert.equals(2, M.pop_jump(jumps, "/paper.pdf", 3))
 			assert.same({ 1 }, jumps["/paper.pdf"])
+		end)
+
+		it("supports mixed integer and measured stacks with 1e-3 deduplication", function()
+			local jumps = {}
+			assert.is_true(M.push_jump(jumps, "/paper.pdf", 14))
+			assert.is_false(M.push_jump(jumps, "/paper.pdf", { page = 14, y = 0 }))
+			assert.is_false(M.push_jump(jumps, "/paper.pdf", { page = 14, y = 0.0005 }))
+			assert.is_true(M.push_jump(jumps, "/paper.pdf", { page = 14, y = 0.005 }))
+			assert.is_true(M.push_jump(jumps, "/paper.pdf", { page = 13, y = 0 }))
+			assert.is_false(M.push_jump(jumps, "/paper.pdf", 13))
+			assert.is_true(M.push_jump(jumps, "/paper.pdf", { page = 13, y = 0.713182 }))
+
+			local p, y = M.pop_jump(jumps, "/paper.pdf", { page = 13, y = 0.713182 })
+			assert.equals(13, p)
+			assert.equals(0, y)
+			p, y = M.pop_jump(jumps, "/paper.pdf", { page = 13, y = 0.005 })
+			assert.equals(14, p)
+			assert.equals(0.005, y)
+			p, y = M.pop_jump(jumps, "/paper.pdf", { page = 14, y = 0.005 })
+			assert.equals(14, p)
+			assert.is_nil(y)
 		end)
 	end)
 
@@ -966,6 +1068,288 @@ describe("Highlights page keys", function()
 			end)
 			assert.equals("done", back_result.status)
 			assert.equals(30, state.page)
+		end)
+
+		it("preserves departure and forward stacks across anchored jumps with missing or throwing positions", function()
+			local state = { page = 14, count = 23, history = M.new_history() }
+			local pos = { page = 14, y = 0 }
+			local vp = function()
+				return pos
+			end
+
+			-- Jump from (14, 0) to (13, 0.713182) with title 14 at both ends.
+			local jump1 = run_fake(M, { kind = "goto", target = 13, y = 0.713182, origin = "url" }, state, {
+				viewport_position = vp,
+				scroll_to = function(page, y)
+					state.page = 14
+					state.actual_page = page
+					state.actual_y = y
+					return true
+				end,
+				landed = function(page, y)
+					return state.actual_page == page and math.abs((state.actual_y or -1) - y) <= 1e-3
+				end,
+			})
+			assert.equals("done", jump1.status)
+			assert.equals("Page 13 of 23 · ⌃O back to p. 14", M.message(jump1))
+			assert.same({ { page = 14, y = 0 } }, state.history.back["/paper.pdf"])
+
+			-- Repeated position leaves history and forward stack untouched.
+			pos = { page = 13, y = 0.713182 }
+			state.history.forward["/paper.pdf"] = { { page = 20, y = 0.25 } }
+			local repeat_jump = run_fake(M, { kind = "goto", target = 13, y = 0.713182, origin = "url" }, state, {
+				viewport_position = vp,
+				scroll_to = function(page, y)
+					state.actual_page = page
+					state.actual_y = y
+					return true
+				end,
+				landed = function(page, y)
+					return state.actual_page == page and math.abs((state.actual_y or -1) - y) <= 1e-3
+				end,
+			})
+			assert.equals("done", repeat_jump.status)
+			assert.same({ { page = 14, y = 0 } }, state.history.back["/paper.pdf"])
+			assert.same({ { page = 20, y = 0.25 } }, state.history.forward["/paper.pdf"])
+
+			-- Distinct same-page anchor pushes departure and clears forward stack.
+			local same_page_new = run_fake(M, { kind = "goto", target = 13, y = 0.1, origin = "url" }, state, {
+				viewport_position = vp,
+				scroll_to = function(page, y)
+					state.actual_page = page
+					state.actual_y = y
+					return true
+				end,
+				landed = function(page, y)
+					return state.actual_page == page and math.abs((state.actual_y or -1) - y) <= 1e-3
+				end,
+			})
+			assert.equals("done", same_page_new.status)
+			assert.equals(13, same_page_new.from)
+			assert.equals("Page 13 of 23", M.message(same_page_new))
+			assert.same({ { page = 14, y = 0 }, { page = 13, y = 0.713182 } }, state.history.back["/paper.pdf"])
+			assert.is_nil(state.history.forward["/paper.pdf"])
+
+			-- Back from (13, 0.1) pops (13, 0.713182), then back again pops (14, 0) even with title 14.
+			pos = { page = 13, y = 0.1 }
+			local back1, env1 = run_fake(M, { kind = "back" }, state, {
+				viewport_position = vp,
+				scroll_to = function(page, y)
+					state.actual_page = page
+					state.actual_y = y
+					return true
+				end,
+				landed = function(page, y)
+					return state.actual_page == page and math.abs((state.actual_y or -1) - y) <= 1e-3
+				end,
+			})
+			assert.equals("done", back1.status)
+			assert.equals(13, back1.page)
+			assert.equals(2, env1.args.scroll_to[1].n)
+			assert.equals(0.713182, env1.args.scroll_to[1][2])
+
+			pos = { page = 13, y = 0.713182 }
+			local back2 = run_fake(M, { kind = "back" }, state, {
+				viewport_position = vp,
+				scroll_to = function(page, y)
+					state.page = page
+					state.actual_page = page
+					state.actual_y = y
+					return true
+				end,
+				landed = function(page, y)
+					return state.actual_page == page and math.abs((state.actual_y or -1) - y) <= 1e-3
+				end,
+			})
+			assert.equals("done", back2.status)
+			assert.equals(14, back2.page)
+			assert.same({ { page = 13, y = 0.1 }, { page = 13, y = 0.713182 } }, state.history.forward["/paper.pdf"])
+
+			-- Failed back and forward restore the popped entry including its fraction and leave opposite stack intact.
+			pos = { page = 14, y = 0 }
+			state.history.back["/paper.pdf"] = { { page = 8, y = 0.005 } }
+			state.history.forward["/paper.pdf"] = { { page = 13, y = 0.713182 } }
+			local failed_back = run_fake(M, { kind = "back" }, state, {
+				viewport_position = vp,
+				primary_result = false,
+				fallback_result = false,
+			})
+			assert.equals("failed", failed_back.status)
+			assert.same({ { page = 8, y = 0.005 } }, state.history.back["/paper.pdf"])
+			assert.same({ { page = 13, y = 0.713182 } }, state.history.forward["/paper.pdf"])
+
+			local failed_forward = run_fake(M, { kind = "forward" }, state, {
+				viewport_position = vp,
+				primary_result = false,
+				fallback_result = false,
+			})
+			assert.equals("failed", failed_forward.status)
+			assert.same({ { page = 8, y = 0.005 } }, state.history.back["/paper.pdf"])
+			assert.same({ { page = 13, y = 0.713182 } }, state.history.forward["/paper.pdf"])
+
+			-- Missing or throwing viewport_position falls back to integer info.page.
+			state = { page = 8, count = 23, history = M.new_history() }
+			local missing_vp = run_fake(M, { kind = "goto", target = 13, y = 0.713182 }, state, {
+				viewport_position = function()
+					return nil
+				end,
+			})
+			assert.equals("done", missing_vp.status)
+			assert.same({ 8 }, state.history.back["/paper.pdf"])
+
+			state = { page = 8, count = 23, history = M.new_history() }
+			local throwing_vp = run_fake(M, { kind = "goto", target = 13, y = 0.713182 }, state, {
+				viewport_position = function()
+					error("AX timeout")
+				end,
+			})
+			assert.equals("done", throwing_vp.status)
+			assert.same({ 8 }, state.history.back["/paper.pdf"])
+		end)
+
+		it("waits on anchored URL polls despite target title and re-jumps after same-page offset restore", function()
+			-- Poll 1 sees title 13 before anchor arrives, then title 14 with right geometry; recheck passes without write.
+			local state = { page = 8, count = 23, history = M.new_history() }
+			local anchor_ready = false
+			local poll_calls = 0
+			local result, env = run_fake(M, { kind = "goto", target = 13, y = 0.713182, origin = "url" }, state, {
+				viewport_position = function()
+					return { page = 8, y = 0.12 }
+				end,
+				scroll_to = function()
+					state.page = 13 -- title says 13 before anchor geometry updates
+					return true
+				end,
+				landed = function(page, y)
+					poll_calls = poll_calls + 1
+					assert.equals(13, page)
+					assert.equals(0.713182, y)
+					return anchor_ready
+				end,
+				before_tick = function(step)
+					if step == 1 then
+						-- First scheduled poll sees title 14 and settled anchor geometry.
+						state.page = 14
+						anchor_ready = true
+					end
+				end,
+			})
+			assert.equals("done", result.status)
+			assert.equals(1, env.done_count)
+			assert.equals(1, env.calls.scroll_to)
+			assert.is_true(poll_calls >= 3)
+			assert.equals("Page 13 of 23 · ⌃O back to p. 8", M.message(result))
+
+			-- Late restore to wrong offset on the same page triggers one retry with original target, y, and departure.
+			state = { page = 8, count = 23, history = M.new_history() }
+			local current_y = 0
+			local writes = 0
+			local retry_result, retry_env = run_fake(
+				M,
+				{ kind = "goto", target = 13, y = 0.713182, origin = "url" },
+				state,
+				{
+					viewport_position = function()
+						return { page = 8, y = 0.12 }
+					end,
+					scroll_to = function(page, y)
+						writes = writes + 1
+						state.page = page
+						current_y = y
+						return true
+					end,
+					landed = function(page, y)
+						return state.page == page and math.abs(current_y - y) <= 1e-3
+					end,
+					before_tick = function(step)
+						if step == 1 then
+							-- Late restore moves to top of same page 13 before 0.4s recheck.
+							current_y = 0
+						end
+					end,
+				}
+			)
+			assert.equals("done", retry_result.status)
+			assert.equals(1, retry_env.done_count)
+			assert.equals(2, writes)
+			assert.equals(2, retry_env.calls.scroll_to)
+			assert.equals(0.713182, retry_env.args.scroll_to[1][2])
+			assert.equals(0.713182, retry_env.args.scroll_to[2][2])
+			assert.same({ { page = 8, y = 0.12 } }, state.history.back["/paper.pdf"])
+		end)
+
+		it("handles refused writes, ignored writes, page-only fallback without y, and document changes", function()
+			-- Refused write falls back to scroll_to_visible with no y passed to it or its landing check.
+			local state = { page = 8, count = 23, history = M.new_history() }
+			local refused, refused_env = run_fake(M, { kind = "goto", target = 13, y = 0.713182 }, state, {
+				primary_result = false,
+				fallback_lands = true,
+			})
+			assert.equals("done", refused.status)
+			assert.equals("scroll_to_visible", refused.via)
+			assert.equals(1, refused_env.args.scroll_to_visible[1].n)
+			assert.equals(13, refused_env.args.scroll_to_visible[1][1])
+			local last_landed = refused_env.args.landed[#refused_env.args.landed]
+			assert.equals(1, last_landed.n)
+
+			-- Ignored write times out and falls back without y.
+			state = { page = 8, count = 23, history = M.new_history() }
+			local ignored, ignored_env = run_fake(M, { kind = "goto", target = 13, y = 0.713182 }, state, {
+				primary_lands = false,
+				fallback_lands = true,
+			})
+			assert.equals("done", ignored.status)
+			assert.equals("scroll_to_visible", ignored.via)
+			assert.is_true(ignored_env.now >= M.LAND_TIMEOUT_SECONDS)
+			assert.equals(1, ignored_env.args.scroll_to_visible[1].n)
+			assert.equals(1, ignored_env.args.landed[#ignored_env.args.landed].n)
+
+			-- Switching PDF while waiting for initial landing fails without retrying into the new PDF or mutating its history.
+			state = { page = 8, count = 23, document = "/a.pdf", history = M.new_history() }
+			local switched, switched_env = run_fake(
+				M,
+				{ kind = "goto", target = 13, y = 0.713182, origin = "url", document = "/a.pdf" },
+				state,
+				{
+					primary_lands = false,
+					same_document = function(a, b)
+						return a == b
+					end,
+					before_tick = function(step)
+						if step == 1 then
+							state.document = "/b.pdf"
+							state.page = 13
+						end
+					end,
+				}
+			)
+			assert.equals("failed", switched.status)
+			assert.equals(0, switched_env.calls.scroll_to_visible)
+			assert.is_nil(state.history.back["/a.pdf"])
+			assert.is_nil(state.history.back["/b.pdf"])
+
+			-- Switching PDF after a verified landing completes without issuing another write to the new PDF.
+			state = { page = 8, count = 23, document = "/a.pdf", history = M.new_history() }
+			local post_land, post_env = run_fake(
+				M,
+				{ kind = "goto", target = 13, y = 0.713182, origin = "url", document = "/a.pdf" },
+				state,
+				{
+					same_document = function(a, b)
+						return a == b
+					end,
+					before_tick = function(step)
+						if step == 1 then
+							state.document = "/b.pdf"
+							state.page = 1
+						end
+					end,
+				}
+			)
+			assert.equals("done", post_land.status)
+			assert.equals(1, post_env.calls.scroll_to)
+			assert.same({ 8 }, state.history.back["/a.pdf"])
+			assert.is_nil(state.history.back["/b.pdf"])
 		end)
 	end)
 
