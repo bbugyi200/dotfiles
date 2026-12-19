@@ -247,6 +247,9 @@ ace:
 bob_sase:
   enforcement:
     enabled: true
+  modes:
+    plan: true
+    research: true
   public_ok: [dev]
   dispatch_ok: [bob-cli, sase, sase-spotify, tailnet, dev]
   dispatch:

@@ -66,6 +66,10 @@ agents:
 
 agent_card:
   actions: true
+  delegate: true
+
+agents_dash:
+  enabled: true
 
 highlights:
   # Each host drains its own xlib/ with bob ref scan --intake-only.
