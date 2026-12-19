@@ -205,7 +205,7 @@ ace:
     rs: |-
       #research_swarm:: $1
     rsa: |-
-      #research_swarm(lead_model=@xxl,gemini=true,image=true,image_model=codex/gpt-6.3-astra):: $1
+      #research_swarm(lead_model=@xxl,gemini=true,image=true,image_model=codex/gpt-6.3-astra,grok=true):: $1
     s: |-
       #{project}
     sa: "sase agent"
