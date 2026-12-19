@@ -368,6 +368,11 @@ fi
 # setup jj
 cmd_exists jj && source <(jj util completion zsh)
 
+# setup snipstop
+if (( $+commands[snipstop] && ! $+_comps[snipstop] )); then
+  source <(command snipstop completions zsh 2>/dev/null) 2>/dev/null || true
+fi
+
 autoload -Uz compinit
 zstyle ':completion:*' menu select
 
