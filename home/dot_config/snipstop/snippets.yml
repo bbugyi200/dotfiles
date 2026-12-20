@@ -152,7 +152,7 @@ scopes:
     repic: "Make sure you review #[epic] for related work first and leave notes on the appropriate epic/phase bead(s) if necessary."
     repr: "Make sure your report is concise, easy to understand, and contains great visuals. #research %m:@xlarge %q(1.5x,w=0.3) $1"
     rs: "#research_swarm:: $1"
-    rsa: "#research_swarm(lead_model=@xxl,gemini=true,image=true,image_model=codex/gpt-6.3-astra,grok=true):: $1"
+    rsa: "#research_swarm(lead_model=@xxlarge,gemini=true,image=true,image_model=codex/gpt-6.3-astra,grok=true):: $1"
     s: "#{project}"
     saf: "The `$1` sase agent just failed. Is there something that we can/should fix here? #if_so_plan Think hard about this."
     sas: "Is the `$1` sase agent stalled? #if_so_plan $2"
