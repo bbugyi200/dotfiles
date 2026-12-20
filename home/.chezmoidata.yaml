@@ -120,10 +120,12 @@ cron:
     # apollo
     - name: apollo-disk-sweep
       machines: [apollo]
-      schedule: "41 * * * *"
+      schedule: "*/10 * * * *"
       description: >-
-        Hourly guarded sweep of unowned build output, idle /tmp scratch, old agent
-        transcripts, and tool caches (tailnet hosts/apollo/disk-sweep)
+        Guarded 10-minute sweep of unowned build output, idle /tmp scratch, old agent
+        transcripts, and tool caches; normal mode is throttled hourly
+        (tailnet hosts/apollo/disk-sweep)
       command: >-
         nice -n 19 ionice -c 3 python3 -I
         "$HOME/.local/libexec/apollo-disk-sweep/apollo-disk-sweep" --apply
+        --normal-min-interval-minutes 50
