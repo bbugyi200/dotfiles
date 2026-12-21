@@ -33,24 +33,25 @@ axe:
         audit lane. Use this lane for chores controlled mainly by `run_every` and AXE inhibit guards, not for
         commit-threshold reviews or documentation refreshes.
 
-        The current job targets only `sase` and is guarded by the `toobig-` clan prefix, so a previous split-file swarm
-        must clear before another scan can propose work.
+        The current job targets only `sase` and is guarded by the `toobig-` clan prefix, so a previous split-file
+        agent must finish before another scan can propose the next worst file.
       interval: 60
       wait_runners: 5
       jobs:
         toobig_split:
           script: bugyi_chop_toobig_split
           description: |-
-            Propose split-file agents for oversized Python files in sase
+            Propose one worst-first split-file agent for oversized Python files in sase
 
-            Runs `bugyi_chop_toobig_split` every 60 minutes for the `sase` target, scanning the configured `src` and
+            Runs `bugyi_chop_toobig_split` every 10 minutes for the `sase` target, scanning the configured `src` and
             `tests` trees with line limits `1000`, `850`, and `700`.
 
-            The `toobig-` clan inhibit guard prevents overlapping split-file swarms. Each scan emits a sequential clan
-            of `%auto #split_file:<path>` proposals with no dedupe key; each member's `%if` predicate rechecks the
-            700-line floor immediately before admission, so a file that shrank below it while queued is skipped
-            without allocating an agent, and large files are still handled one at a time.
-          run_every: 60m
+            Each scan proposes at most one file (`max_proposals: 1`), worst-first, with a (path, content-hash) cooldown
+            after two attempts in 24 hours so a stubborn file cannot monopolize the slot. The `toobig-` clan inhibit
+            guard prevents overlapping split-file work. The `%if` predicate rechecks the 700-line floor immediately
+            before admission, so a file that shrank at or below it while queued is skipped without allocating an
+            agent.
+          run_every: 10m
           inhibit_if:
             agent_clan: { name_prefix: toobig- }
           for_each:
@@ -59,6 +60,7 @@ axe:
           vars:
             trees: [src, tests]
             limits: ["1000", "850", "700"]
+            max_proposals: 1
     refresh_docs:
       description: |-
         Refresh project documentation after meaningful repository drift
