@@ -255,8 +255,6 @@ capture:
   # never adds it. Older bob builds ignore this key (bob-cli docs/capture.md).
   type_leads:
     BUILD: Build
-    CHORE: Buy
-    CLEAN: Remove
     FIX: Fix
     PLAN: Plan
     READ: Read
