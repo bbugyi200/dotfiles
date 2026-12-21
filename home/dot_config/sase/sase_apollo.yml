@@ -16,5 +16,8 @@ service:
 
 # 20 GiB on-demand clone floor (sase-21s.7, apollo_floor=gib20). Matches the
 # sweeper pressure line so admitted writes never start in the warning band.
+# 10 GiB Git mirror cache cap (sase-21s.8, mirror_limits=cap_ttl). The matched
+# fan-out decides whether git_mirror_cache stays at the default true.
 workspace:
   repo_clone_min_free_bytes: 21474836480
+  git_mirror_cache_max_bytes: 10737418240
