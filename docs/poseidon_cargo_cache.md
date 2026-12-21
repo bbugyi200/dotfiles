@@ -15,6 +15,7 @@ reaper.
 | Output                       | Location                                                                          |
 | ---------------------------- | --------------------------------------------------------------------------------- |
 | Compiler cache               | `/mnt/poseidon/sccache` (sccache disk backend, 40 GiB LRU)                        |
+| sccache server temp          | `/mnt/poseidon/sccache/tmp` (wrapper-pinned `TMPDIR`)                             |
 | sccache socket               | `/mnt/poseidon/sccache/sccache.sock`                                              |
 | Ordinary Cargo intermediates | `~/.cache/sase/tmp/build-targets/cargo-{workspace-path-hash}`                     |
 | Ordinary Cargo finals        | workspace-local `target/`                                                         |
@@ -31,6 +32,14 @@ sccache can cache `rlib` compilations. Hits were observed after deleting both th
 dir and the build-dir and rebuilding the same pair. Changing only `CARGO_TARGET_DIR` /
 `CARGO_BUILD_BUILD_DIR` is a different `rustc --out-dir`, so it is a miss, not a cargo
 no-op. Linked bins, cdylibs, and proc macros stay uncached.
+
+The Athena rustc wrapper pins `TMPDIR` to `/mnt/poseidon/sccache/tmp` before invoking
+sccache, so the shared server cannot inherit a short-lived agent temp. It also sets
+`SCCACHE_IGNORE_SERVER_IO_ERROR=1`. If sccache still exits non-zero with a stderr line
+that begins with `sccache: error:` or `sccache: encountered fatal error`, the wrapper
+runs the real compiler once and discards the sccache output. A genuine compiler failure
+is returned unchanged. If that durable temp directory cannot be created on Poseidon, the
+wrapper skips sccache rather than caching on `/`.
 
 sccache cannot cache incremental compilation, so the wrapper splits incremental units by
 emit kind. A unit carrying `-C incremental` (either `-C incremental=X` or

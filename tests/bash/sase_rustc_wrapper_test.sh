@@ -18,18 +18,33 @@ function set_up() {
   ln -s /usr/bin/dirname "${FAKE_BIN}/dirname"
   ln -s /usr/bin/pwd "${FAKE_BIN}/pwd"
 
+  WRAPPER_OUT="${TEST_TMP}/wrapper.out"
+  WRAPPER_ERR="${TEST_TMP}/wrapper.err"
+
   cat >"${FAKE_BIN}/rustc" <<EOF
 #!/bin/bash
-printf '%s\n' "\$@" >"${COMPILER_CALLS}"
+echo 1 >>"${COMPILER_CALLS}.n"
+{
+  printf '%s\n' "\$@"
+} >>"${COMPILER_CALLS}"
 echo "\$@" >>"${COMPILER_CALLS}.env"
-echo "CARGO_INCREMENTAL=\${CARGO_INCREMENTAL-unset}" >"${COMPILER_CALLS}.cenv"
+echo "CARGO_INCREMENTAL=\${CARGO_INCREMENTAL-unset}" >>"${COMPILER_CALLS}.cenv"
+if [[ -n "\${FAKE_COMPILER_STDOUT+x}" ]]; then
+  printf '%s' "\${FAKE_COMPILER_STDOUT}"
+fi
+if [[ -n "\${FAKE_COMPILER_STDERR+x}" ]]; then
+  printf '%s' "\${FAKE_COMPILER_STDERR}" >&2
+fi
 exit "\${FAKE_COMPILER_EXIT:-0}"
 EOF
   chmod +x "${FAKE_BIN}/rustc"
 
   cat >"${FAKE_BIN}/clippy-driver" <<EOF
 #!/bin/bash
-printf '%s\n' "\$@" >"${CLIPPY_CALLS}"
+echo 1 >>"${CLIPPY_CALLS}.n"
+{
+  printf '%s\n' "\$@"
+} >>"${CLIPPY_CALLS}"
 echo "\$@" >>"${CLIPPY_CALLS}.env"
 if [[ "\$1" == */* && -x "\$1" ]]; then
   compiler="\$1"
@@ -42,9 +57,24 @@ EOF
 
   cat >"${FAKE_BIN}/sccache" <<EOF
 #!/bin/bash
-printf '%s\n' "\$@" >"${SCCACHE_CALLS}"
-env | awk -F= '/^SCCACHE_|^AWS_/ {print}' | sort >"${SCCACHE_CALLS}.env"
-echo "CARGO_INCREMENTAL=\${CARGO_INCREMENTAL-unset}" >>"${SCCACHE_CALLS}.env"
+echo 1 >>"${SCCACHE_CALLS}.n"
+{
+  printf '%s\n' "\$@"
+} >>"${SCCACHE_CALLS}"
+{
+  env | awk -F= '/^SCCACHE_|^AWS_/ {print}' | sort
+  echo "CARGO_INCREMENTAL=\${CARGO_INCREMENTAL-unset}"
+  echo "TMPDIR=\${TMPDIR-unset}"
+} >>"${SCCACHE_CALLS}.env"
+if [[ -n "\${FAKE_SCCACHE_STDOUT+x}" ]]; then
+  printf '%s' "\${FAKE_SCCACHE_STDOUT}"
+fi
+if [[ -n "\${FAKE_SCCACHE_STDERR+x}" ]]; then
+  printf '%s' "\${FAKE_SCCACHE_STDERR}" >&2
+fi
+if [[ -n "\${FAKE_SCCACHE_EXIT+x}" ]]; then
+  exit "\${FAKE_SCCACHE_EXIT}"
+fi
 compiler="\$1"
 shift
 exec "\$compiler" "\$@"
@@ -56,24 +86,47 @@ function tear_down() {
   rm -rf "${TEST_TMP}"
 }
 
+function count_lines() {
+  local file="$1"
+  if [[ ! -f "${file}" ]]; then
+    printf '0'
+    return
+  fi
+  wc -l <"${file}" | tr -d '[:space:]'
+}
+
 function run_wrapper() {
   WRAPPER_RC=0
+  : >"${WRAPPER_OUT}"
+  : >"${WRAPPER_ERR}"
   PATH="${WRAPPER_PATH:-${FAKE_BIN}:${PATH}}" \
     POSEIDON_MOUNT="${TEST_TMP}/poseidon" \
     POSEIDON_SCCACHE_DIR="${TEST_TMP}/poseidon/sccache" \
     POSEIDON_SCCACHE_CONF="${TEST_TMP}/sccache.conf" \
     POSEIDON_SCCACHE_SOCK="${TEST_TMP}/poseidon/sccache/sccache.sock" \
-    /bin/bash "${WRAPPER}" "${WRAPPER_COMPILER:-${FAKE_BIN}/rustc}" --crate-name demo src/lib.rs "$@" || WRAPPER_RC=$?
+    /bin/bash "${WRAPPER}" "${WRAPPER_COMPILER:-${FAKE_BIN}/rustc}" --crate-name demo src/lib.rs "$@" \
+    >"${WRAPPER_OUT}" 2>"${WRAPPER_ERR}" || WRAPPER_RC=$?
 }
 
 function run_wrapper_clippy_chain() {
   WRAPPER_RC=0
+  : >"${WRAPPER_OUT}"
+  : >"${WRAPPER_ERR}"
   PATH="${WRAPPER_PATH:-${FAKE_BIN}:${PATH}}" \
     POSEIDON_MOUNT="${TEST_TMP}/poseidon" \
     POSEIDON_SCCACHE_DIR="${TEST_TMP}/poseidon/sccache" \
     POSEIDON_SCCACHE_CONF="${TEST_TMP}/sccache.conf" \
     POSEIDON_SCCACHE_SOCK="${TEST_TMP}/poseidon/sccache/sccache.sock" \
-    /bin/bash "${WRAPPER}" "${FAKE_BIN}/clippy-driver" "${FAKE_BIN}/rustc" --crate-name demo src/lib.rs "$@" || WRAPPER_RC=$?
+    /bin/bash "${WRAPPER}" "${FAKE_BIN}/clippy-driver" "${FAKE_BIN}/rustc" --crate-name demo src/lib.rs "$@" \
+    >"${WRAPPER_OUT}" 2>"${WRAPPER_ERR}" || WRAPPER_RC=$?
+}
+
+function run_healthy_wrapper() {
+  POSEIDON_FAKE_MOUNTED=1 \
+    POSEIDON_FAKE_UUID=e0d96fde-be60-4f3b-bed7-3e9700060fdb \
+    POSEIDON_FAKE_AVAIL=200000000000 \
+    POSEIDON_FAKE_USED_PCT=1 \
+    run_wrapper "$@"
 }
 
 function test_runs_real_compiler_when_mount_is_missing() {
@@ -126,6 +179,8 @@ function test_uses_sccache_when_poseidon_is_healthy() {
   assert_same "0" "${WRAPPER_RC}"
   assert_file_exists "${SCCACHE_CALLS}"
   assert_contains "--crate-name" "$(cat "${COMPILER_CALLS}")"
+  assert_same "1" "$(count_lines "${SCCACHE_CALLS}.n")"
+  assert_same "1" "$(count_lines "${COMPILER_CALLS}.n")"
 }
 
 function test_propagates_compiler_failure() {
@@ -136,6 +191,8 @@ function test_propagates_compiler_failure() {
     POSEIDON_FAKE_USED_PCT=1 \
     run_wrapper
   assert_same "3" "${WRAPPER_RC}"
+  assert_same "1" "$(count_lines "${SCCACHE_CALLS}.n")"
+  assert_same "1" "$(count_lines "${COMPILER_CALLS}.n")"
 }
 
 function test_normalizes_sccache_env_and_drops_remote_backend() {
@@ -147,6 +204,8 @@ function test_normalizes_sccache_env_and_drops_remote_backend() {
     run_wrapper
   assert_file_exists "${SCCACHE_CALLS}.env"
   assert_contains "SCCACHE_DIR=${TEST_TMP}/poseidon/sccache" "$(cat "${SCCACHE_CALLS}.env")"
+  assert_contains "SCCACHE_IGNORE_SERVER_IO_ERROR=1" "$(cat "${SCCACHE_CALLS}.env")"
+  assert_contains "TMPDIR=${TEST_TMP}/poseidon/sccache/tmp" "$(cat "${SCCACHE_CALLS}.env")"
   assert_not_contains "SCCACHE_BUCKET=other" "$(cat "${SCCACHE_CALLS}.env")"
   assert_not_contains "AWS_SECRET_ACCESS_KEY" "$(cat "${SCCACHE_CALLS}.env")"
 }
@@ -290,4 +349,88 @@ function test_clippy_driver_chain_metadata_incremental_runs_direct() {
   assert_contains "incremental" "$(cat "${CLIPPY_CALLS}")"
   assert_file_exists "${COMPILER_CALLS}"
   assert_contains "incremental" "$(cat "${COMPILER_CALLS}")"
+}
+
+function test_falls_back_on_sccache_transport_failure() {
+  FAKE_SCCACHE_EXIT=2 \
+    FAKE_SCCACHE_STDERR="sccache: error: error communicating with server: Connection reset by peer" \
+    FAKE_COMPILER_STDOUT="uncached-ok" \
+    run_healthy_wrapper
+  assert_same "0" "${WRAPPER_RC}"
+  assert_same "1" "$(count_lines "${SCCACHE_CALLS}.n")"
+  assert_same "1" "$(count_lines "${COMPILER_CALLS}.n")"
+  assert_same "uncached-ok" "$(cat "${WRAPPER_OUT}")"
+  assert_not_contains "sccache: error:" "$(cat "${WRAPPER_ERR}")"
+}
+
+function test_falls_back_on_sccache_fatal_server_failure() {
+  FAKE_SCCACHE_EXIT=254 \
+    FAKE_SCCACHE_STDERR="sccache: encountered fatal error"$'\n'"sccache: error: Failed to create temp dir /missing: No such file or directory" \
+    FAKE_COMPILER_STDOUT="fatal-fallback" \
+    run_healthy_wrapper
+  assert_same "0" "${WRAPPER_RC}"
+  assert_same "1" "$(count_lines "${SCCACHE_CALLS}.n")"
+  assert_same "1" "$(count_lines "${COMPILER_CALLS}.n")"
+  assert_same "fatal-fallback" "$(cat "${WRAPPER_OUT}")"
+  assert_not_contains "sccache: error:" "$(cat "${WRAPPER_ERR}")"
+  assert_not_contains "encountered fatal error" "$(cat "${WRAPPER_ERR}")"
+}
+
+function test_uncached_retry_propagates_compiler_failure() {
+  FAKE_SCCACHE_EXIT=254 \
+    FAKE_SCCACHE_STDOUT="sccache-out" \
+    FAKE_SCCACHE_STDERR="sccache: error: Failed to create temp dir" \
+    FAKE_COMPILER_EXIT=7 \
+    FAKE_COMPILER_STDOUT="compiler-out" \
+    FAKE_COMPILER_STDERR="compiler-err" \
+    run_healthy_wrapper
+  assert_same "7" "${WRAPPER_RC}"
+  assert_same "1" "$(count_lines "${SCCACHE_CALLS}.n")"
+  assert_same "1" "$(count_lines "${COMPILER_CALLS}.n")"
+  assert_same "compiler-out" "$(cat "${WRAPPER_OUT}")"
+  assert_same "compiler-err" "$(cat "${WRAPPER_ERR}")"
+  assert_not_contains "sccache-out" "$(cat "${WRAPPER_OUT}")"
+  assert_not_contains "sccache: error:" "$(cat "${WRAPPER_ERR}")"
+}
+
+function test_compiler_json_quoting_sccache_marker_does_not_retry() {
+  local json='{"message":"cannot find value x","rendered":"error: sccache: error: Failed to create temp dir"}'
+  FAKE_COMPILER_EXIT=1 \
+    FAKE_COMPILER_STDERR="${json}" \
+    run_healthy_wrapper --error-format=json
+  assert_same "1" "${WRAPPER_RC}"
+  assert_same "1" "$(count_lines "${SCCACHE_CALLS}.n")"
+  assert_same "1" "$(count_lines "${COMPILER_CALLS}.n")"
+  assert_same "${json}" "$(cat "${WRAPPER_ERR}")"
+}
+
+function test_cached_success_passes_sccache_output_through() {
+  FAKE_SCCACHE_EXIT=0 \
+    FAKE_SCCACHE_STDOUT="cached-stdout" \
+    FAKE_SCCACHE_STDERR="cached-stderr" \
+    run_healthy_wrapper
+  assert_same "0" "${WRAPPER_RC}"
+  assert_same "1" "$(count_lines "${SCCACHE_CALLS}.n")"
+  assert_same "0" "$(count_lines "${COMPILER_CALLS}.n")"
+  assert_same "cached-stdout" "$(cat "${WRAPPER_OUT}")"
+  assert_same "cached-stderr" "$(cat "${WRAPPER_ERR}")"
+}
+
+function test_pins_durable_tmpdir_on_cache_volume() {
+  run_healthy_wrapper
+  assert_same "0" "${WRAPPER_RC}"
+  assert_directory_exists "${TEST_TMP}/poseidon/sccache/tmp"
+  assert_contains "TMPDIR=${TEST_TMP}/poseidon/sccache/tmp" "$(cat "${SCCACHE_CALLS}.env")"
+  assert_contains "SCCACHE_IGNORE_SERVER_IO_ERROR=1" "$(cat "${SCCACHE_CALLS}.env")"
+}
+
+function test_runs_real_compiler_when_durable_tmpdir_uncreatable() {
+  rm -rf "${TEST_TMP}/poseidon/sccache"
+  touch "${TEST_TMP}/poseidon/sccache"
+  FAKE_COMPILER_STDOUT="no-cache-tmp" \
+    run_healthy_wrapper
+  assert_same "0" "${WRAPPER_RC}"
+  assert_same "0" "$(count_lines "${SCCACHE_CALLS}.n")"
+  assert_same "1" "$(count_lines "${COMPILER_CALLS}.n")"
+  assert_same "no-cache-tmp" "$(cat "${WRAPPER_OUT}")"
 }

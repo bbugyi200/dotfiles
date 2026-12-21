@@ -18,6 +18,12 @@
 # sccache also refuses every invocation (even `rustc -vV` probes) when      #
 # CARGO_INCREMENTAL=1 is exported, so the sccache leg below forces it off.  #
 # The direct metadata path above keeps the caller's environment.             #
+#                                                                            #
+# The cache leg pins TMPDIR to POSEIDON_SCCACHE_TMP on the cache volume so   #
+# a short-lived agent temp cannot become the shared server's temp, and it    #
+# runs sccache without exec so a server/transport failure can fall back to   #
+# the real compiler once. Cargo parses compiler stderr: discarded sccache    #
+# diagnostics are not replayed on that fallback.                             #
 ##############################################################################
 
 set -euo pipefail
@@ -88,12 +94,55 @@ if [[ "${_has_incremental}" == "1" ]]; then
   set -- "${_filtered[@]}"
 fi
 
+_sccache_own_failure() {
+  local err_file="$1"
+  local line
+  [[ -f "${err_file}" ]] || return 1
+  while IFS= read -r line || [[ -n "${line}" ]]; do
+    case "${line}" in
+      "sccache: error:"* | "sccache: encountered fatal error"*)
+        return 0
+        ;;
+    esac
+  done <"${err_file}"
+  return 1
+}
+
+_run_compiler() {
+  exec "$compiler" "$@"
+  exit 127
+}
+
 if poseidon_should_cache && command -v sccache >/dev/null 2>&1; then
   normalize_sccache_env
   # sccache errors on any invocation when CARGO_INCREMENTAL=1 is exported,
   # so the cache leg runs non-incremental (flags were stripped above).
   export CARGO_INCREMENTAL=0
-  exec sccache "$compiler" "$@"
+  # Honored by sccache 0.10.0 for transport errors. Does not cover a
+  # reachable server that fails to create its temp directory.
+  export SCCACHE_IGNORE_SERVER_IO_ERROR=1
+
+  if ! mkdir -p "${POSEIDON_SCCACHE_TMP}" 2>/dev/null \
+    || [[ ! -d "${POSEIDON_SCCACHE_TMP}" ]] \
+    || [[ ! -w "${POSEIDON_SCCACHE_TMP}" ]] \
+    || ! poseidon_volume_same_fs "${POSEIDON_SCCACHE_TMP}"; then
+    _run_compiler "$@"
+  fi
+  export TMPDIR="${POSEIDON_SCCACHE_TMP}"
+
+  _sccache_io_dir="$(mktemp -d "${TMPDIR}/sase-rustc-wrapper.XXXXXX")" || _run_compiler "$@"
+  _sccache_out="${_sccache_io_dir}/out"
+  _sccache_err="${_sccache_io_dir}/err"
+  _sccache_rc=0
+  sccache "$compiler" "$@" >"${_sccache_out}" 2>"${_sccache_err}" || _sccache_rc=$?
+  if [[ "${_sccache_rc}" -ne 0 ]] && _sccache_own_failure "${_sccache_err}"; then
+    rm -rf "${_sccache_io_dir}"
+    _run_compiler "$@"
+  fi
+  cat "${_sccache_out}"
+  cat "${_sccache_err}" >&2
+  rm -rf "${_sccache_io_dir}"
+  exit "${_sccache_rc}"
 fi
 
-exec "$compiler" "$@"
+_run_compiler "$@"
