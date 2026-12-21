@@ -13,3 +13,8 @@ service:
   procs:
     gateway:
       enabled: true
+
+# 20 GiB on-demand clone floor (sase-21s.7, apollo_floor=gib20). Matches the
+# sweeper pressure line so admitted writes never start in the warning band.
+workspace:
+  repo_clone_min_free_bytes: 21474836480
