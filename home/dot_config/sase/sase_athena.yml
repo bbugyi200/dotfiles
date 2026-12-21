@@ -252,8 +252,7 @@ bob_sase:
   modes:
     plan: true
     research: true
-  public_ok: [bob-cli, dev, sase, sase-spotify]
-  dispatch_ok: [bob-cli, sase, sase-spotify, tailnet, dev]
+  allow_public: true
   dispatch:
     enabled: true
   gateway:

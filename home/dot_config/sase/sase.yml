@@ -20,12 +20,12 @@ artifact_refs:
 # sase-bob (https://github.com/bobs-org/sase-bob) names the SASE agent working on a Bob
 # task. It installs as an editable plugin from ~/projects/github/bobs-org/sase-bob;
 # chezmoi links that checkout into ~/projects/github/sase-org/ so `acei --with sase-bob`
-# finds it the way it finds the other plugin checkouts. These lists replace the plugin's
-# defaults; they do not append.
+# finds it the way it finds the other plugin checkouts.
 bob_sase:
-  # Projects whose PUBLIC bead stores may receive Bob task text (`sase bob scan`).
-  # Private stores never need listing; every other public store refuses.
-  public_ok: [bob-cli, bob-plugins, sase, sase-spotify, tailnet]
+  # Bob note stems whose subtree may never route to a public project, even
+  # when public output is authorized on athena. Keeps life-area tasks in
+  # their private projects across route changes.
+  private_sources: [body, cash, job, love]
   # Bob note stem -> SASE project, for notes whose parent chain routes elsewhere.
   routes:
     sase_actstat: actstat # parent [[sase]] would route actstat tasks to sase
