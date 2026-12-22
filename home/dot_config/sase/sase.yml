@@ -29,6 +29,14 @@ bob_sase:
   # Bob note stem -> SASE project, for notes whose parent chain routes elsewhere.
   routes:
     sase_actstat: actstat # parent [[sase]] would route actstat tasks to sase
+bead:
+  # Never hold an approved launch for the day's count or for returns awaiting
+  # review; max_running_agents and tick_cap still pace launches. Core has no
+  # "off" value: anything below 1 falls back to its defaults (12 and 8), and its
+  # evaluator reads these as 32-bit numbers.
+  approved_launch:
+    daily_cap: 1000000
+    unreviewed_hold: 1000000
 commit_hooks:
   before: "sase_git_fix"
 file_hooks:
