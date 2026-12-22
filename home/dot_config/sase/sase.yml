@@ -32,6 +32,9 @@ bob_sase:
   # How a dispatched #agent task runs, shared so it behaves the same on every
   # machine. Each dispatch machine's overlay turns on the tick,
   # dispatch.enabled, and allow_public; bob's agents.machines picks the owner.
+  dispatch:
+    # Default for Bob task workers. A %m:<model> in the task's sase block overrides it.
+    default_model: "@xlarge"
   enforcement:
     enabled: true
   modes:
