@@ -21,3 +21,22 @@ service:
 workspace:
   repo_clone_min_free_bytes: 21474836480
   git_mirror_cache_max_bytes: 10737418240
+
+axe:
+  routines:
+    # Bob #agent dispatch tick (sase-bob). Runs on each machine in bob's
+    # agents.machines; this one handles only the tasks apollo owns.
+    bob_dispatch:
+      jobs:
+        dispatch_tick:
+          enabled: true
+
+# Bob #agent dispatch (sase-bob): apollo runs only tasks that name it, with the
+# same authority as athena. Settings shared with athena live in sase.yml.
+bob_sase:
+  allow_public: true
+  dispatch:
+    enabled: true
+
+feature_flags:
+  approved_launch: true

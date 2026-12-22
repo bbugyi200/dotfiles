@@ -20,7 +20,8 @@ telegram:
 
 axe:
   routines:
-    # Bob #agent dispatch tick (sase-bob): athena only.
+    # Bob #agent dispatch tick (sase-bob). Runs on each machine in bob's
+    # agents.machines; this one handles only the tasks athena owns.
     bob_dispatch:
       jobs:
         dispatch_tick:
@@ -244,19 +245,13 @@ ace:
         tab: beads
       telegram: false
 
-# Bob #agent dispatch (sase-bob): athena runs the routine and is bob's
-# agents.writer.
+# Bob #agent dispatch (sase-bob): athena is bob's agents.writer, the default
+# machine, so it runs every task that names no machine. Settings shared with
+# apollo live in sase.yml.
 bob_sase:
-  enforcement:
-    enabled: true
-  modes:
-    plan: true
-    research: true
   allow_public: true
   dispatch:
     enabled: true
-  gateway:
-    gate_id: true
 
 feature_flags:
   approved_launch: true

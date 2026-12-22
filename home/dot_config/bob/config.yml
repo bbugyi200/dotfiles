@@ -61,8 +61,22 @@ agent:
     - AI_AGENT # tool name for agents run outside SASE
 
 agents:
-  # The one host whose dispatch-origin bob writes are accepted (docs/agents.md#writer-pin).
+  # The default machine: it owns every #agent request that names no machine, and it
+  # refuses requests whose machine is unknown (docs/agents.md#writer-pin in bob-cli).
   writer: athena
+  # Machines a task can name with `%sase:<machine>` or a `sase @<machine>` fence. Only
+  # the named machine claims and runs the task; no other machine takes over if it is
+  # down. Every host reads this list, so update athena first when it changes. Each
+  # machine listed here must also run the bob_dispatch tick (sase_<machine>.yml).
+  machines:
+    - name: athena
+      label: home server
+      color: blue
+      gateway_url: https://athena.tail297af1.ts.net
+    - name: apollo
+      label: rendezvous server
+      color: orange
+      gateway_url: https://apollo.tail297af1.ts.net
 
 agent_card:
   actions: true

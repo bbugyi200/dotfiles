@@ -23,12 +23,22 @@ artifact_refs:
 # finds it the way it finds the other plugin checkouts.
 bob_sase:
   # Bob note stems whose subtree may never route to a public project, even
-  # when public output is authorized on athena. Keeps life-area tasks in
+  # on a machine whose overlay sets allow_public. Keeps life-area tasks in
   # their private projects across route changes.
   private_sources: [body, cash, job, love]
   # Bob note stem -> SASE project, for notes whose parent chain routes elsewhere.
   routes:
     sase_actstat: actstat # parent [[sase]] would route actstat tasks to sase
+  # How a dispatched #agent task runs, shared so it behaves the same on every
+  # machine. Each dispatch machine's overlay turns on the tick,
+  # dispatch.enabled, and allow_public; bob's agents.machines picks the owner.
+  enforcement:
+    enabled: true
+  modes:
+    plan: true
+    research: true
+  gateway:
+    gate_id: true
 bead:
   # Never hold an approved launch for the day's count or for returns awaiting
   # review; max_running_agents and tick_cap still pace launches. Core has no
