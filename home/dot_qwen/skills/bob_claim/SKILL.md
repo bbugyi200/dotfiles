@@ -35,6 +35,12 @@ Claim ONLY when every item holds:
 - The prompt assigns that task as this run's deliverable: implement it, plan it, or
   deliver a requested research report for it.
 
+Convert prose or a bare `^id` into a note-qualified locator when the note is known.
+Never pass a bare ID, and never guess an ambiguous note. Examples:
+`the ^x task in the ~/bob/sase.md file` → `sase:x`; a nested note becomes
+`[[<vault-relative path without .md>#^x]]`. The claim command's `"<locator>"` must be
+one of `note:id`, `[[note#^id]]`, or `path#^id`.
+
 Never claim for background references, examples, dependency links, vault searches,
 meta-prompts asking whether or how to build a task without delivering it, native
 subagent helpers, or non-lead `#research_swarm` segments (only the `.final` lead claims;
@@ -49,7 +55,7 @@ other members keep working and the claim resolves for the swarm).
 ## Claim, then follow the returned contract
 
 ```sh
-sase bob claim "<locator>" --mode auto --if-writer -f json
+sase bob claim "<locator>" --source skill --mode auto --if-writer -f json
 ```
 
 Read the structured result (`status`, `reason`, `bead_id`, `mode`,
@@ -73,7 +79,10 @@ Mode contract for the returned `<bead_id>`:
   `sase bead close <bead_id> --note "<summary>"`.
 - **Plan escalation (`/sase_plan`):** propose the plan normally; the child epic or tale
   links to `<bead_id>` automatically through `agent_meta.json["bead_id"]`. Keep
-  `<bead_id>` open (`bead_action: "keep"`).
+  `<bead_id>` open (`bead_action: "keep"`) while proposing. Make the plan's final step
+  record `sase bead return <bead_id> -o … -s … -v … -e …` and close `<bead_id>` through
+  the coder's `/sase_final` with `bead_action: "close"` (the approved coder inherits the
+  bead).
 - **Research swarm `.final` with `.linker` enabled:** record
   `sase bead return <bead_id> -o done -s "<summary>" -v "<verify>"`
   `-e <final_explicit_ref> -e <final_label>` and keep `<bead_id>` open
