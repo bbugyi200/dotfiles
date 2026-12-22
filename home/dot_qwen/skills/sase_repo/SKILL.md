@@ -37,8 +37,13 @@ on stdout unless you intentionally need to recover work from that external copy.
 The command prints the prepared path to stdout. Use that printed path as the only path
 for subsequent reads and writes. Never locate or clone a linked repo, sidecar, different
 SASE project, or unlinked GitHub repo another way. Pass `-w <workspace_num>` only when
-running outside the workspace whose repo clone you need. When the opened repo has an
-`AGENTS.md`, the command names it on stderr; read it before editing in that repo.
+running outside the workspace whose repo clone you need.
+
+When the opened repo has an `AGENTS.md`, the command names it on stderr. Read that file
+before reading or editing other files there, even for a read-only look: it carries the
+repo's core memory and the index of its reference notes, and it may not be loaded
+automatically. For the project's reference notes and memory webs, run the command the
+hint prints, normally `sase memory read -p <project> <note> -r "<why>"`.
 
 When a prompt or other instruction names a path inside a different checkout of a repo
 you opened (its primary checkout or another workspace's clone), use the same

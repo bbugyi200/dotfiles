@@ -47,6 +47,11 @@ the default is unlimited).
 
 - Read canonical reference memory only through `sase memory read`; it checks project
   memory first and then home memory.
+- For another project opened with `sase repo open`, pass `-p <project>` with the name
+  its stderr hint supplies; a bare read checks only the current directory's project and
+  then home. If the hint gives the `(cd <path> && sase memory read ...)` form instead,
+  or `-p` misses a note listed in the opened repo's `AGENTS.md`, run the read from the
+  opened root without `-p`.
 - Pass a flat note path relative to `memory/` (`generated_skills.md`), a bare web name
   (`glossary`), or a `web:keyword` strand reference (`glossary:stitch`).
 - Pass every selector needed in one command: the whole batch resolves before anything
@@ -74,4 +79,5 @@ sase memory read tui_perf.md -r "Need TUI performance gotchas before changing TU
 sase memory read glossary:stitch glossary:patch -r "Need the stitch/patch vocabulary"
 sase memory read roster:glossary glossary:stitch -r "Need the glossary catalog plus the stitch term"
 sase memory read glossary -r "Need the whole glossary"
+sase memory read -p tailnet fleet_alerting.md -r "Need the alert routing rules before changing the opened tailnet repo"
 ```
