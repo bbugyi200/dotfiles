@@ -45,6 +45,7 @@ snippets:
   cmt: "`sase commit`"
   cout: "the command output below"
   coutt: "the partial command output below"
+  cpan: "the capture panel"
   cs: "Patch"
   ctx: "see $1 for context"
   di: "the $1 directory"
