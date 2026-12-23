@@ -401,6 +401,16 @@ types:
   FIX: red
   MEET: blue
   PLAN: auto
+  QUESTION: auto # one answer, filed as a record before Done; see `questions:` below
   READ: green
   TEST: aqua # verify shipped behavior by hand: E2E, acceptance, bug bash
   WRITE: violet
+
+# Question tasks: a task typed QUESTION becomes Done only after its answer is filed as a
+# record in the question.md album (docs/questions.md in bob-cli). Agents answer with
+# `sase bob answer`; only Bryan files and closes. Update bob and the plugins on every
+# machine before changing this block. Without it no task is a question. Older bob builds
+# ignore it.
+questions:
+  type: QUESTION
+  album: question
