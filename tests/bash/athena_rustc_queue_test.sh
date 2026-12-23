@@ -35,6 +35,7 @@ function set_up() {
   export POSEIDON_SCCACHE_SOCK="${TEST_TMP}/poseidon/sccache/sccache.sock"
   export POSEIDON_FAKE_MOUNTED=1 POSEIDON_FAKE_UUID=e0d96fde-be60-4f3b-bed7-3e9700060fdb
   export POSEIDON_FAKE_AVAIL=200000000000 POSEIDON_FAKE_USED_PCT=1
+  export POSEIDON_FAKE_LISTENING=1
   TEST_PIDS=""
   LAST_PID=""
   write_mem_gib 64

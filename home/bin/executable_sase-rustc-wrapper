@@ -5,6 +5,7 @@
 # and maturin builds reuse a 40 GiB sccache on Poseidon when that volume is  #
 # present and below the pressure floor. Missing or pressured storage must    #
 # run the real compiler uncached — never a fallback cache on /.              #
+# POSEIDON_SCCACHE_ENABLED=0 (see ../lib/poseidon_cache.sh) skips the cache.  #
 #                                                                            #
 # Incremental split: units carrying `-C incremental` (either `-C            #
 # incremental=X` or `-Cincremental=X`) are divided by emit kind. Metadata-   #
@@ -32,6 +33,10 @@
 # runs sccache without exec so a server/transport failure can fall back to   #
 # the real compiler once. Cargo parses compiler stderr: discarded sccache    #
 # diagnostics are not replayed on that fallback.                             #
+#                                                                            #
+# Only poseidon-sccache.service runs the server. Without one listening, the  #
+# wrapper compiles uncached. An sccache client would otherwise start its own #
+# server inside the calling agent, take over the socket, and die with it.    #
 ##############################################################################
 
 set -euo pipefail
@@ -181,7 +186,8 @@ _run_compiler() {
   exit 127
 }
 
-if poseidon_should_cache && command -v sccache >/dev/null 2>&1; then
+if poseidon_should_cache && command -v sccache >/dev/null 2>&1 \
+  && poseidon_sccache_listening; then
   normalize_sccache_env
   # sccache errors on any invocation when CARGO_INCREMENTAL=1 is exported,
   # so the cache leg runs non-incremental (flags were stripped above).
@@ -202,7 +208,15 @@ if poseidon_should_cache && command -v sccache >/dev/null 2>&1; then
   _sccache_out="${_sccache_io_dir}/out"
   _sccache_err="${_sccache_io_dir}/err"
   _sccache_rc=0
-  sccache "$compiler" "$@" >"${_sccache_out}" 2>"${_sccache_err}" || _sccache_rc=$?
+  # sccache hashes nearly every CARGO_* variable, and each agent has its own
+  # target and build directories, so those two would make every key unique.
+  # They are dropped for sccache only; the uncached fallback keeps them.
+  #
+  # The unopenable error log covers a server that stops after the check above:
+  # a server started by this client exits on it before touching the socket.
+  env -u CARGO_TARGET_DIR -u CARGO_BUILD_BUILD_DIR \
+    SCCACHE_ERROR_LOG=/dev/null/clients-must-not-start-a-server \
+    sccache "$compiler" "$@" >"${_sccache_out}" 2>"${_sccache_err}" || _sccache_rc=$?
   if [[ "${_sccache_rc}" -ne 0 ]] && _sccache_own_failure "${_sccache_err}"; then
     rm -rf "${_sccache_io_dir}"
     _run_compiler "$@"

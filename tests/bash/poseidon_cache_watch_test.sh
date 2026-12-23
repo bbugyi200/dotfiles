@@ -26,12 +26,18 @@ cat >>"${NOTIFY_LOG}"
 printf '\nKEY=%s\n' "\${POSEIDON_NOTIFY_KEY}" >>"${NOTIFY_LOG}"
 exit "\${POSEIDON_NOTIFY_EXIT:-0}"
 EOF
-  chmod +x "${TEST_TMP}/bin/notify" "${WATCH}"
+  SYSTEMCTL_LOG="${TEST_TMP}/systemctl.log"
+  cat >"${TEST_TMP}/bin/systemctl" <<EOF
+#!/bin/bash
+echo "\$*" >>"${SYSTEMCTL_LOG}"
+EOF
+  printf '#!/bin/bash\n' >"${TEST_TMP}/bin/sleep"
+  chmod +x "${TEST_TMP}/bin"/* "${WATCH}"
   chmod 0555 "${TEST_TMP}/poseidon/cargo-target"
   now="$(date +%s)"
   cat >"${TEST_TMP}/smart.prom" <<EOF
-smartmon_reallocated_sector_ct_raw_value{disk="/dev/sdc",type="sat"} 41
-smartmon_runtime_bad_block_raw_value{disk="/dev/sdc",type="sat"} 41
+smartmon_reallocated_sector_ct_raw_value{disk="/dev/sdc",type="sat"} 43
+smartmon_runtime_bad_block_raw_value{disk="/dev/sdc",type="sat"} 43
 smartmon_device_smart_healthy{disk="/dev/sdc",type="sat"} 1
 smartmon_smartctl_run{disk="/dev/sdc",type="sat"} ${now}
 EOF
@@ -54,6 +60,7 @@ function run_watch() {
     POSEIDON_SMART_PROM="${TEST_TMP}/smart.prom" \
     POSEIDON_SMART_DISK="/dev/sdc" \
     POSEIDON_FAKE_MOUNTED=1 \
+    POSEIDON_FAKE_LISTENING="${POSEIDON_FAKE_LISTENING:-1}" \
     POSEIDON_FAKE_UUID=e0d96fde-be60-4f3b-bed7-3e9700060fdb \
     POSEIDON_FAKE_ROOT_AVAIL="${POSEIDON_FAKE_ROOT_AVAIL:-200000000000}" \
     bash "${WATCH}" "$@"
@@ -193,4 +200,42 @@ function test_root_recovers_only_after_alert() {
   POSEIDON_FAKE_AVAIL=200000000000 POSEIDON_FAKE_USED_PCT=1 \
     POSEIDON_FAKE_ROOT_AVAIL=60000000000 run_watch
   assert_contains "recovered above 48 GiB" "$(notify_log)"
+}
+
+function test_smart_growth_points_at_the_exit_rule() {
+  POSEIDON_FAKE_AVAIL=200000000000 POSEIDON_FAKE_USED_PCT=1 run_watch
+  assert_not_contains "KEY=smart" "$(notify_log)"
+  sed -i '/reallocated/s/43$/44/' "${TEST_TMP}/smart.prom"
+  POSEIDON_FAKE_AVAIL=200000000000 POSEIDON_FAKE_USED_PCT=1 run_watch
+  assert_contains "KEY=smart" "$(notify_log)"
+  assert_contains "baseline of 43" "$(notify_log)"
+  assert_contains "exit rule" "$(notify_log)"
+}
+
+function test_listening_server_is_left_alone() {
+  POSEIDON_FAKE_AVAIL=200000000000 POSEIDON_FAKE_USED_PCT=1 run_watch
+  assert_file_not_exists "${SYSTEMCTL_LOG}"
+  assert_not_contains "KEY=server" "$(notify_log)"
+}
+
+function test_missing_server_is_started_and_reported_once() {
+  POSEIDON_FAKE_LISTENING=0 \
+    POSEIDON_FAKE_AVAIL=200000000000 POSEIDON_FAKE_USED_PCT=1 run_watch
+  assert_same "--user start poseidon-sccache.service" "$(cat "${SYSTEMCTL_LOG}")"
+  assert_contains "KEY=server" "$(notify_log)"
+  : >"${NOTIFY_LOG}"
+  POSEIDON_FAKE_LISTENING=0 \
+    POSEIDON_FAKE_AVAIL=200000000000 POSEIDON_FAKE_USED_PCT=1 run_watch
+  assert_not_contains "KEY=server" "$(notify_log)"
+  POSEIDON_FAKE_AVAIL=200000000000 POSEIDON_FAKE_USED_PCT=1 run_watch
+  assert_contains "running again" "$(notify_log)"
+}
+
+function test_server_is_not_started_while_the_cache_is_unusable() {
+  POSEIDON_SCCACHE_ENABLED=0 POSEIDON_FAKE_LISTENING=0 \
+    POSEIDON_FAKE_AVAIL=200000000000 POSEIDON_FAKE_USED_PCT=1 run_watch
+  POSEIDON_FAKE_LISTENING=0 \
+    POSEIDON_FAKE_AVAIL=50000000000 POSEIDON_FAKE_USED_PCT=80 run_watch
+  assert_file_not_exists "${SYSTEMCTL_LOG}"
+  assert_not_contains "KEY=server" "$(notify_log)"
 }

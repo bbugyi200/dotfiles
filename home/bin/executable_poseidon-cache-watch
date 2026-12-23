@@ -3,6 +3,7 @@
 ##############################################################################
 # Athena Poseidon Cargo-cache watcher. Cheap filesystem checks every five    #
 # minutes. Alerts go to the local SASE inbox on state transitions only.      #
+# Starts the sccache service when the cache is usable but nothing listens.   #
 # Never deletes build output.                                                #
 ##############################################################################
 
@@ -361,6 +362,31 @@ check_sccache() {
   esac
 }
 
+# The service skips its start while the drive is missing or too full, and
+# systemd does not try again, so bring it back here once the cache is usable.
+check_server() {
+  local _try
+  if ! poseidon_should_cache; then
+    return 0
+  fi
+  if ! poseidon_sccache_listening; then
+    systemctl --user start poseidon-sccache.service || true
+    for _try in {1..20}; do
+      if poseidon_sccache_listening; then
+        break
+      fi
+      sleep 0.25
+    done
+  fi
+  if poseidon_sccache_listening; then
+    transition server ok "✅" "The shared sccache server is running again."
+  else
+    transition server down "⚠️" \
+      "The shared sccache server is not running, so Cargo builds compile without the cache." \
+      "Inspect it with: journalctl --user -u poseidon-sccache.service -n 50"
+  fi
+}
+
 check_root() {
   local avail delivered
   avail="$(root_df_avail)"
@@ -392,7 +418,8 @@ check_smart() {
       ;;
     worse)
       transition smart worse "⚠️" \
-        "Poseidon SMART reallocated or runtime bad-block counts increased past the baseline of 41, or uncorrectable errors appeared."
+        "Poseidon SMART reallocated or runtime bad-block counts increased past the baseline of ${POSEIDON_SMART_BASELINE_REALLOC}, or uncorrectable errors appeared." \
+        "Switch the cache off: see the exit rule in chezmoi docs/poseidon_cargo_cache.md."
       ;;
     unhealthy)
       transition smart unhealthy "⚠️" "Poseidon SMART health is no longer PASSED."
@@ -418,6 +445,7 @@ run_checks() {
   if ! flock -n 9; then
     exit 0
   fi
+  check_server
   check_poseidon
   check_old_target
   check_sccache

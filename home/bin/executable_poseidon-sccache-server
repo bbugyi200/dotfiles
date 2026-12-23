@@ -1,0 +1,43 @@
+#!/bin/bash
+
+##############################################################################
+# Athena's shared sccache server, run by poseidon-sccache.service. Settings  #
+# come from ../lib/poseidon_cache.sh, the same file the rustc wrapper reads. #
+##############################################################################
+
+set -euo pipefail
+
+_here="$(cd "$(dirname "$0")" && pwd)"
+# shellcheck source=../lib/poseidon_cache.sh
+source "${_here}/../lib/poseidon_cache.sh"
+
+case "${1-}" in
+  check)
+    # ExecCondition: a failure here skips the start instead of failing the unit.
+    if ! command -v sccache >/dev/null 2>&1; then
+      printf 'poseidon-sccache-server: sccache is not installed\n' >&2
+      exit 1
+    fi
+    if ! poseidon_should_cache; then
+      printf 'poseidon-sccache-server: cache is switched off, or %s is missing or too full\n' \
+        "${POSEIDON_MOUNT}" >&2
+      exit 1
+    fi
+    ;;
+  run)
+    mkdir -p "${POSEIDON_SCCACHE_TMP}"
+    normalize_sccache_env
+    # sccache refuses to run at all when either of the first two is 1.
+    unset CARGO_INCREMENTAL CARGO_BUILD_INCREMENTAL SCCACHE_ERROR_LOG
+    export TMPDIR="${POSEIDON_SCCACHE_TMP}"
+    # A server an agent started keeps its running compiles for up to 10 seconds
+    # after this. Its clients then compile locally.
+    timeout 15 sccache --stop-server >/dev/null 2>&1 || true
+    export SCCACHE_NO_DAEMON=1 SCCACHE_START_SERVER=1 SCCACHE_IDLE_TIMEOUT=0
+    exec sccache
+    ;;
+  *)
+    printf 'usage: poseidon-sccache-server check|run\n' >&2
+    exit 2
+    ;;
+esac

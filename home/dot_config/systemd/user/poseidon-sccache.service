@@ -1,0 +1,18 @@
+[Unit]
+Description=Shared sccache server for Athena's Cargo builds
+
+[Service]
+Type=exec
+ExecCondition=%h/bin/poseidon-sccache-server check
+ExecStart=%h/bin/poseidon-sccache-server run
+Restart=on-failure
+RestartSec=5
+Slice=sase.slice
+# The compilers it starts live in this unit. Stop the server before them, so a
+# client sees a lost connection and compiles locally, not a killed compiler.
+KillMode=mixed
+# One compiler killed for memory must not take the server down.
+OOMPolicy=continue
+
+[Install]
+WantedBy=default.target

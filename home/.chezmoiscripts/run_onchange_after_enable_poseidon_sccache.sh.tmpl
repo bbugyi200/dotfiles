@@ -1,0 +1,14 @@
+{{- if eq .chezmoi.hostname "athena" -}}
+#!/bin/sh
+# poseidon-sccache.service: {{ include "dot_config/systemd/user/poseidon-sccache.service" | sha256sum }}
+# poseidon-sccache-server: {{ include "bin/executable_poseidon-sccache-server" | sha256sum }}
+# poseidon_cache.sh: {{ include "lib/poseidon_cache.sh" | sha256sum }}
+#
+# When the cache is switched off, the restart stops the server and the unit's
+# ExecCondition keeps it stopped.
+set -eu
+
+systemctl --user daemon-reload
+systemctl --user enable poseidon-sccache.service
+systemctl --user restart poseidon-sccache.service
+{{- end }}

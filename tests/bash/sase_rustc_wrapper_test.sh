@@ -18,6 +18,10 @@ function set_up() {
   ln -s /usr/bin/dirname "${FAKE_BIN}/dirname"
   ln -s /usr/bin/pwd "${FAKE_BIN}/pwd"
 
+  # Agents export both, and tests may run inside one.
+  unset CARGO_TARGET_DIR CARGO_BUILD_BUILD_DIR POSEIDON_SCCACHE_ENABLED
+  export POSEIDON_FAKE_LISTENING=1
+
   WRAPPER_OUT="${TEST_TMP}/wrapper.out"
   WRAPPER_ERR="${TEST_TMP}/wrapper.err"
 
@@ -28,7 +32,11 @@ echo 1 >>"${COMPILER_CALLS}.n"
   printf '%s\n' "\$@"
 } >>"${COMPILER_CALLS}"
 echo "\$@" >>"${COMPILER_CALLS}.env"
-echo "CARGO_INCREMENTAL=\${CARGO_INCREMENTAL-unset}" >>"${COMPILER_CALLS}.cenv"
+{
+  echo "CARGO_INCREMENTAL=\${CARGO_INCREMENTAL-unset}"
+  echo "CARGO_TARGET_DIR=\${CARGO_TARGET_DIR-unset}"
+  echo "CARGO_BUILD_BUILD_DIR=\${CARGO_BUILD_BUILD_DIR-unset}"
+} >>"${COMPILER_CALLS}.cenv"
 if [[ -n "\${FAKE_COMPILER_STDOUT+x}" ]]; then
   printf '%s' "\${FAKE_COMPILER_STDOUT}"
 fi
@@ -65,6 +73,9 @@ echo 1 >>"${SCCACHE_CALLS}.n"
   env | awk -F= '/^SCCACHE_|^AWS_/ {print}' | sort
   echo "CARGO_INCREMENTAL=\${CARGO_INCREMENTAL-unset}"
   echo "TMPDIR=\${TMPDIR-unset}"
+  echo "CARGO_TARGET_DIR=\${CARGO_TARGET_DIR-unset}"
+  echo "CARGO_BUILD_BUILD_DIR=\${CARGO_BUILD_BUILD_DIR-unset}"
+  echo "CARGO_PROFILE_DEV_DEBUG=\${CARGO_PROFILE_DEV_DEBUG-unset}"
 } >>"${SCCACHE_CALLS}.env"
 if [[ -n "\${FAKE_SCCACHE_STDOUT+x}" ]]; then
   printf '%s' "\${FAKE_SCCACHE_STDOUT}"
@@ -433,4 +444,61 @@ function test_runs_real_compiler_when_durable_tmpdir_uncreatable() {
   assert_same "0" "$(count_lines "${SCCACHE_CALLS}.n")"
   assert_same "1" "$(count_lines "${COMPILER_CALLS}.n")"
   assert_same "no-cache-tmp" "$(cat "${WRAPPER_OUT}")"
+}
+
+function test_per_agent_dirs_are_hidden_from_sccache() {
+  CARGO_TARGET_DIR=/agent/target CARGO_BUILD_BUILD_DIR=/agent/build \
+    CARGO_PROFILE_DEV_DEBUG=line-tables-only \
+    run_healthy_wrapper
+  assert_same "0" "${WRAPPER_RC}"
+  assert_contains "CARGO_TARGET_DIR=unset" "$(cat "${SCCACHE_CALLS}.env")"
+  assert_contains "CARGO_BUILD_BUILD_DIR=unset" "$(cat "${SCCACHE_CALLS}.env")"
+  # Settings that change the output still reach the key.
+  assert_contains "CARGO_PROFILE_DEV_DEBUG=line-tables-only" "$(cat "${SCCACHE_CALLS}.env")"
+}
+
+function test_uncached_fallback_keeps_per_agent_dirs() {
+  FAKE_SCCACHE_EXIT=2 \
+    FAKE_SCCACHE_STDERR="sccache: error: Timed out waiting for server startup" \
+    CARGO_TARGET_DIR=/agent/target CARGO_BUILD_BUILD_DIR=/agent/build \
+    run_healthy_wrapper
+  assert_same "0" "${WRAPPER_RC}"
+  assert_same "1" "$(count_lines "${SCCACHE_CALLS}.n")"
+  assert_same "1" "$(count_lines "${COMPILER_CALLS}.n")"
+  assert_contains "CARGO_TARGET_DIR=/agent/target" "$(cat "${COMPILER_CALLS}.cenv")"
+  assert_contains "CARGO_BUILD_BUILD_DIR=/agent/build" "$(cat "${COMPILER_CALLS}.cenv")"
+}
+
+function test_direct_metadata_unit_keeps_per_agent_dirs() {
+  CARGO_TARGET_DIR=/agent/target CARGO_BUILD_BUILD_DIR=/agent/build \
+    run_healthy_wrapper --emit=metadata "-Cincremental=${TEST_TMP}/inc"
+  assert_file_not_exists "${SCCACHE_CALLS}"
+  assert_contains "CARGO_TARGET_DIR=/agent/target" "$(cat "${COMPILER_CALLS}.cenv")"
+  assert_contains "CARGO_BUILD_BUILD_DIR=/agent/build" "$(cat "${COMPILER_CALLS}.cenv")"
+}
+
+function test_switch_skips_the_cache() {
+  POSEIDON_SCCACHE_ENABLED=0 run_healthy_wrapper
+  assert_same "0" "${WRAPPER_RC}"
+  assert_file_not_exists "${SCCACHE_CALLS}"
+  assert_same "1" "$(count_lines "${COMPILER_CALLS}.n")"
+}
+
+function test_runs_real_compiler_when_no_server_listens() {
+  POSEIDON_FAKE_LISTENING=0 run_healthy_wrapper
+  assert_same "0" "${WRAPPER_RC}"
+  assert_file_not_exists "${SCCACHE_CALLS}"
+  assert_same "1" "$(count_lines "${COMPILER_CALLS}.n")"
+}
+
+function test_client_cannot_start_its_own_server() {
+  local log opened=no
+  run_healthy_wrapper
+  log="$(sed -n 's/^SCCACHE_ERROR_LOG=//p' "${SCCACHE_CALLS}.env")"
+  assert_not_empty "${log}"
+  # A server started by the client opens this log first and exits if it cannot.
+  if (: >>"${log}") 2>/dev/null; then
+    opened=yes
+  fi
+  assert_same "no" "${opened}"
 }

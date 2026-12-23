@@ -25,9 +25,11 @@ tags
 .config/sccache/config
 .config/systemd/user/poseidon-cache-watch.service
 .config/systemd/user/poseidon-cache-watch.timer
+.config/systemd/user/poseidon-sccache.service
 .config/systemd/user/sase.slice
 bin/doctl_login
 bin/poseidon-cache-watch
+bin/poseidon-sccache-server
 bin/sase-rustc-wrapper
 lib/poseidon_cache.sh
 {{ end }}

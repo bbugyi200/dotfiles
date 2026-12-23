@@ -27,6 +27,8 @@ function test_apollo_gets_cargo_config_without_poseidon() {
   assert_contains "bin/sase-rustc-wrapper" "${rendered}"
   assert_contains "lib/poseidon_cache.sh" "${rendered}"
   assert_contains "poseidon-cache-watch.timer" "${rendered}"
+  assert_contains "poseidon-sccache.service" "${rendered}"
+  assert_contains "bin/poseidon-sccache-server" "${rendered}"
   assert_contains ".config/sccache/config" "${rendered}"
 }
 
@@ -37,6 +39,8 @@ function test_mac_ignores_poseidon_and_apollo_files() {
   assert_contains "bin/poseidon-cache-watch" "${rendered}"
   assert_contains "sccache" "${rendered}"
   assert_contains "poseidon-cache-watch.timer" "${rendered}"
+  assert_contains "poseidon-sccache.service" "${rendered}"
+  assert_contains "bin/poseidon-sccache-server" "${rendered}"
   assert_contains "bin/sase-rustc-wrapper" "${rendered}"
   assert_contains "lib/poseidon_cache.sh" "${rendered}"
   assert_contains "bin/apollo-rustc-wrapper" "${rendered}"
@@ -49,6 +53,7 @@ function test_athena_does_not_ignore_poseidon_files() {
   assert_not_contains ".cargo/config.toml" "${rendered}"
   assert_not_contains "bin/sase-rustc-wrapper" "${rendered}"
   assert_not_contains "lib/poseidon_cache.sh" "${rendered}"
+  assert_not_contains "poseidon-sccache" "${rendered}"
   assert_not_contains "lib/rustc_queue.py" "${rendered}"
   assert_contains "bin/apollo-rustc-wrapper" "${rendered}"
 }
@@ -84,4 +89,18 @@ function test_cargo_config_renders_athena_and_mac_configs() {
   assert_not_contains "sase-rustc-wrapper" "${mac}"
   assert_not_contains "apollo-rustc-wrapper" "${mac}"
   assert_equals "" "${other}"
+}
+
+function test_only_athena_enables_the_sccache_service() {
+  local template="home/.chezmoiscripts/run_onchange_after_enable_poseidon_sccache.sh.tmpl"
+  local host rendered
+  for host in athena apollo Kellys-MacBook-Pro some-other-host; do
+    rendered="$(sed "s/\\.chezmoi\\.hostname/\"${host}\"/g" "${template}" |
+      chezmoi --source "${PWD}/home" execute-template)"
+    if [[ "${host}" == "athena" ]]; then
+      assert_contains "systemctl --user restart poseidon-sccache.service" "${rendered}"
+    else
+      assert_empty "${rendered}"
+    fi
+  done
 }

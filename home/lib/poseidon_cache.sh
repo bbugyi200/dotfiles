@@ -1,5 +1,11 @@
-# Shared Poseidon Cargo-cache helpers for Athena. Sourced by the rustc wrapper
-# and the pressure watcher. Override paths through the environment in tests.
+# Shared Poseidon Cargo-cache helpers for Athena. Sourced by the rustc wrapper,
+# the sccache service and the pressure watcher. Override paths through the
+# environment in tests.
+
+# The cache switch. 0 makes the wrapper compile without sccache and keeps the
+# sccache service stopped. Change the default here to switch the whole host, or
+# set the variable for one build.
+POSEIDON_SCCACHE_ENABLED="${POSEIDON_SCCACHE_ENABLED:-1}"
 
 POSEIDON_MOUNT="${POSEIDON_MOUNT:-/mnt/poseidon}"
 POSEIDON_UUID="${POSEIDON_UUID:-e0d96fde-be60-4f3b-bed7-3e9700060fdb}"
@@ -18,8 +24,8 @@ POSEIDON_RECOVERY_USED_PCT="${POSEIDON_RECOVERY_USED_PCT:-70}"
 POSEIDON_SMART_PROM="${POSEIDON_SMART_PROM:-/var/lib/prometheus/node-exporter/smartmon.prom}"
 POSEIDON_SMART_STALE_SECONDS="${POSEIDON_SMART_STALE_SECONDS:-2700}"
 POSEIDON_SMART_DISK="${POSEIDON_SMART_DISK:-}"
-POSEIDON_SMART_BASELINE_REALLOC="${POSEIDON_SMART_BASELINE_REALLOC:-41}"
-POSEIDON_SMART_BASELINE_RUNTIME="${POSEIDON_SMART_BASELINE_RUNTIME:-41}"
+POSEIDON_SMART_BASELINE_REALLOC="${POSEIDON_SMART_BASELINE_REALLOC:-43}"
+POSEIDON_SMART_BASELINE_RUNTIME="${POSEIDON_SMART_BASELINE_RUNTIME:-43}"
 POSEIDON_SMART_BASELINE_UNCORRECTABLE="${POSEIDON_SMART_BASELINE_UNCORRECTABLE:-0}"
 DF_BIN="${POSEIDON_DF_BIN:-/usr/bin/df}"
 FINDMNT_BIN="${POSEIDON_FINDMNT_BIN:-/usr/bin/findmnt}"
@@ -98,6 +104,9 @@ poseidon_volume_same_fs() {
 
 poseidon_should_cache() {
   local avail used_pct
+  if [[ "$POSEIDON_SCCACHE_ENABLED" == "0" ]]; then
+    return 1
+  fi
   if ! poseidon_mount_ok; then
     return 1
   fi
@@ -115,6 +124,21 @@ poseidon_should_cache() {
     return 1
   fi
   return 0
+}
+
+# True when a server is listening on the shared socket. The socket file alone
+# proves nothing, because a killed server leaves it behind.
+poseidon_sccache_listening() {
+  if [[ -n "${POSEIDON_FAKE_LISTENING-}" ]]; then
+    [[ "$POSEIDON_FAKE_LISTENING" == "1" ]]
+    return
+  fi
+  [[ -S "$POSEIDON_SCCACHE_SOCK" ]] || return 1
+  # Flag 00010000 marks a listening socket.
+  awk -v sock="$POSEIDON_SCCACHE_SOCK" '
+    $4 == "00010000" && $NF == sock { found = 1; exit }
+    END { exit !found }
+  ' /proc/net/unix 2>/dev/null
 }
 
 normalize_sccache_env() {
