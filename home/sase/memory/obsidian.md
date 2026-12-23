@@ -19,10 +19,13 @@ edit bypasses that signature.
 - **Automation:** athena/apollo use the user service `bob-vault-sync.service`; the
   MacBook uses LaunchAgent `com.bbugyi.bob-vault-sync`. athena's `bob nightly` syncs,
   runs `bob task archive`, then syncs again; both commands share `bob_sync.lock`.
-- **Conflicts:** same-point insertions in Markdown notes (two hosts adding different
-  lines at one spot) merge in place, keeping both sides in an outline-safe order. Other
-  supported conflicts keep the remote version in place and preserve local copies under
-  `_conflicts/`. Both are logged in `_conflicts/sync_conflicts.md`.
+- **Conflicts:** notes merge task by task, so edits to different tasks, or to different
+  parts of one task, are all kept. What cannot be kept is set aside, with a copy under
+  `_conflicts/`, and stays open in `bob conflicts` until Bryan answers it or the change
+  is back in the vault. Agents may list conflicts but not answer them.
+- **Note queue:** once a machine is enrolled, servers named in `notes.servers` queue
+  dispatch and reading-task changes, and that machine writes them into the notes. See
+  `note_queue` in `bob vault-sync status`.
 - **Coverage:** `lit_review/` and `xlib/` are gitignored; git sync does not transfer
   them. Custom `bob-*` plugins are also gitignored; deploy from the `bob-plugins` source
   repo with `bob plugins sync`.
