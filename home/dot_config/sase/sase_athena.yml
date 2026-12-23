@@ -19,6 +19,9 @@ agent_scope:
 tool_runs:
   admission:
     max_concurrent: { check: 2 }
+  # Largest size of the pytest worker pool all checks share; memory can shrink it
+  # further. 16 was tried and made a lone check about 60% slower.
+  max_test_workers: 24
 
 telegram:
   commands:
