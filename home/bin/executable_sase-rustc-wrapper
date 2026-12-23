@@ -19,6 +19,14 @@
 # CARGO_INCREMENTAL=1 is exported, so the sccache leg below forces it off.  #
 # The direct metadata path above keeps the caller's environment.             #
 #                                                                            #
+# Four large workspace crates never reach that split. They always run the    #
+# real compiler once, through the host-wide queue in ../lib/rustc_queue.py:  #
+# one compile needs 14 GiB available, a second needs 24 GiB, and a third     #
+# waits. They follow the same incremental rule and never use sccache, whose  #
+# fallback could start a second copy outside the queue. Setting              #
+# ATHENA_RUSTC_QUEUE=0 skips the queue for one build and still compiles      #
+# them directly.                                                             #
+#                                                                            #
 # The cache leg pins TMPDIR to POSEIDON_SCCACHE_TMP on the cache volume so   #
 # a short-lived agent temp cannot become the shared server's temp, and it    #
 # runs sccache without exec so a server/transport failure can fall back to   #
@@ -43,6 +51,8 @@ shift
 _has_incremental=0
 _emit_seen=0
 _emit_has_link=0
+_crate=""
+_probe=0
 _prev=""
 for _arg in "$@"; do
   if [[ "${_arg}" == -Cincremental* ]]; then
@@ -62,8 +72,81 @@ for _arg in "$@"; do
       _emit_has_link=1
     fi
   fi
+  if [[ -z "${_crate}" ]]; then
+    if [[ "${_arg}" == --crate-name=* ]]; then
+      _crate="${_arg#--crate-name=}"
+    elif [[ "${_prev}" == "--crate-name" ]]; then
+      _crate="${_arg}"
+    fi
+  fi
+  # A lone -v only makes a real compile verbose, so it is not a probe.
+  case "${_arg}" in
+    --version | -V | -vV | -h | --help | --help=* | --explain | --print*)
+      _probe=1
+      ;;
+  esac
   _prev="${_arg}"
 done
+
+# Set _filtered to the arguments without `-C incremental=X` / `-Cincremental=X`.
+_strip_incremental() {
+  local -a args=("$@")
+  local i=0
+  _filtered=()
+  while [[ "${i}" -lt "${#args[@]}" ]]; do
+    if [[ "${args[${i}]}" == -Cincremental* ]]; then
+      i=$((i + 1))
+      continue
+    fi
+    if [[ "${args[${i}]}" == "-C" && "${args[$((i + 1))]:-}" == incremental* ]]; then
+      i=$((i + 2))
+      continue
+    fi
+    _filtered+=("${args[${i}]}")
+    i=$((i + 1))
+  done
+}
+
+# True when every --emit kind is metadata or dep-info (cargo check, clippy).
+_metadata_only() {
+  local arg prev="" list kind seen=1
+  local -a kinds
+  for arg in "$@"; do
+    list=""
+    if [[ "${arg}" == --emit=* ]]; then
+      list="${arg#--emit=}"
+    elif [[ "${prev}" == "--emit" ]]; then
+      list="${arg}"
+    fi
+    prev="${arg}"
+    [[ -n "${list}" ]] || continue
+    seen=0
+    IFS=, read -r -a kinds <<<"${list}"
+    for kind in "${kinds[@]}"; do
+      case "${kind%%=*}" in
+        metadata | dep-info) ;;
+        *) return 1 ;;
+      esac
+    done
+  done
+  return "${seen}"
+}
+
+if [[ "${_probe}" == "0" ]]; then
+  case "${_crate}" in
+    bob_cli | sase_core | sase_core_rs | sase_gateway)
+      if ! _metadata_only "$@"; then
+        _strip_incremental "$@"
+        set -- "${_filtered[@]}"
+      fi
+      if [[ "${ATHENA_RUSTC_QUEUE:-1}" == "0" ]]; then
+        exec "$compiler" "$@"
+      fi
+      # exec keeps Cargo as the parent, which the queue watches while waiting.
+      exec python3 -I "${_here}/../lib/rustc_queue.py" athena "${_crate}" "$compiler" "$@"
+      ;;
+  esac
+fi
 
 if [[ "${_has_incremental}" == "1" ]]; then
   if [[ "${_emit_seen}" == "1" && "${_emit_has_link}" == "0" ]]; then
@@ -75,22 +158,7 @@ if [[ "${_has_incremental}" == "1" ]]; then
   fi
   # Codegen incremental unit (or no --emit flag): strip the incremental
   # flag so sccache sees a non-incremental invocation it can cache.
-  _args=("$@")
-  _filtered=()
-  _i=0
-  while [[ "${_i}" -lt "${#_args[@]}" ]]; do
-    _arg="${_args[${_i}]}"
-    if [[ "${_arg}" == -Cincremental* ]]; then
-      _i=$((_i + 1))
-      continue
-    fi
-    if [[ "${_arg}" == "-C" && "${_args[$((_i + 1))]:-}" == incremental* ]]; then
-      _i=$((_i + 2))
-      continue
-    fi
-    _filtered+=("${_arg}")
-    _i=$((_i + 1))
-  done
+  _strip_incremental "$@"
   set -- "${_filtered[@]}"
 fi
 

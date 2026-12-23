@@ -5,6 +5,10 @@ intermediates in SASE's managed temp tree. The 40 GiB sccache size is an LRU bud
 a filesystem quota. SASE's managed-temp reaper is a **soft** retention policy: it is not
 a hard cap and does not prove a build is idle.
 
+The four largest workspace crates do not use this cache. They compile directly through
+the [compile queue](#compile-queue-for-the-largest-crates). Everything else on this page
+about sccache applies to the remaining, ordinary units.
+
 Exceeding that managed-temp soft target is not independently alertable. SASE owns age-
 and liveness-safe cleanup of `~/.cache/sase/tmp`. The Poseidon watcher reports actual
 root-filesystem free-space pressure instead of treating a large scratch tree as a stuck
@@ -17,6 +21,7 @@ reaper.
 | Compiler cache               | `/mnt/poseidon/sccache` (sccache disk backend, 40 GiB LRU)                        |
 | sccache server temp          | `/mnt/poseidon/sccache/tmp` (wrapper-pinned `TMPDIR`)                             |
 | sccache socket               | `/mnt/poseidon/sccache/sccache.sock`                                              |
+| Compile queue state          | `~/.local/state/athena-rustc-queue/`                                              |
 | Ordinary Cargo intermediates | `~/.cache/sase/tmp/build-targets/cargo-{workspace-path-hash}`                     |
 | Ordinary Cargo finals        | workspace-local `target/`                                                         |
 | SASE launch outputs          | per-launch `~/.cache/sase/tmp/cargo-targets/<launch>`                             |
@@ -49,7 +54,8 @@ sccache; this covers `clippy-driver` invocations too. Any other incremental unit
 flag stripped and continues through the Poseidon/sccache path, so incremental test
 builds never poison the cache. Units without an incremental flag are unchanged. Cargo no
 longer sets `incremental = false`; incremental is controlled by `CARGO_INCREMENTAL`
-(sase launches set it from `managed_tmp.agent_cargo_incremental`).
+(sase launches set it from `managed_tmp.agent_cargo_incremental`). Queued crates follow
+the same split but always run the real compiler.
 
 ```bash
 # sccache stats (same config/socket as builds)
@@ -67,6 +73,65 @@ systemctl status fstrim.timer
 systemctl status prometheus-node-exporter-smartmon.timer
 ```
 
+## Compile queue for the largest crates
+
+`bob_cli`, `sase_core`, `sase_core_rs` and `sase_gateway` each need many gigabytes to
+compile. The wrapper matches those exact `--crate-name` values and admits them through
+one queue per user, shared by every checkout, target directory and agent. This covers
+`cargo check`, Clippy and code-generating units. Other crates, build scripts and
+compiler probes skip it.
+
+| Large compiles already running | Available memory needed to start another |
+| ------------------------------ | ---------------------------------------- |
+| None                           | 14 GiB                                   |
+| One                            | 24 GiB                                   |
+| Two                            | Never starts; waits for one to end       |
+
+Waiters start in priority order (`SASE_RUSTC_PRIORITY`: `high`, `normal`, `low`), then
+in arrival order. Priority never relaxes the limits above. Agents cannot raise
+themselves to `high`, and other work pauses for up to 30 seconds while a SASE update is
+rebuilding.
+
+The wrapper reports on stderr, once when it starts waiting, about once a minute after
+that, and once when the compile starts:
+
+```text
+athena-rustc-queue: waiting for compile slot crate=bob_cli elapsed=0s prio=normal reason=slot
+athena-rustc-queue: admitted crate=bob_cli prio=normal waited=41.8s mem=31GiB overlap=yes
+```
+
+`overlap=yes` means another large compile was already running. The wait reasons are:
+
+| Reason           | Waiting for                                                        |
+| ---------------- | ------------------------------------------------------------------ |
+| `slot`           | One of two running compiles to end                                 |
+| `memory`         | 14 GiB to be available                                             |
+| `overlap-memory` | 24 GiB to be available, or the one running compile to end          |
+| `priority`       | A waiter with higher priority                                      |
+| `earlier`        | A waiter with the same priority that arrived first                 |
+| `update`         | A running SASE update, for up to 30 seconds of otherwise free time |
+
+The compiler replaces the wrapper and holds its slot lock itself, so the slot frees when
+it ends, even if it crashes. Never delete the `slot-*.lock` files: a running compiler
+would keep its lock on the deleted file while a new one starts beside it.
+
+A build fails without compiling when its wait reaches 60 minutes (exit 75), or when
+Cargo exits, memory cannot be read or the queue files are unsafe (exit 1). A compiler
+that cannot be started exits 127.
+
+To skip the queue for one build, set `ATHENA_RUSTC_QUEUE=0`. Those crates still compile
+directly, without sccache:
+
+```bash
+ATHENA_RUSTC_QUEUE=0 cargo check
+```
+
+bob-cli's `just install` sets `RUSTC_WRAPPER=` and so skips both the queue and the
+cache. That is Bryan's own command, and it is meant to stay that way.
+
+The queue engine is `~/lib/rustc_queue.py`, shared with Apollo's
+`~/bin/apollo-rustc-wrapper`. Each host has its own limits and lock files there.
+
 ## Overrides
 
 Uncached compile, full debug, incremental on:
@@ -81,7 +146,7 @@ CARGO_INCREMENTAL=1 \
 incrementally direct. Codegen units are stripped before sccache and the wrapper forces
 `CARGO_INCREMENTAL=0` on the sccache leg, because sccache refuses every invocation (even
 `rustc -vV` probes) when it is `1`. Set `RUSTC_WRAPPER=''` as well only to bypass the
-wrapper entirely.
+wrapper entirely, including the compile queue.
 
 A `CARGO_TARGET_DIR` override relocates final artifacts only. Intermediates still follow
 `build.build-dir` unless you also set `CARGO_BUILD_BUILD_DIR`. To move a whole tree:
@@ -122,5 +187,10 @@ must **not** automatically restore the unbounded global Poseidon target.
 Reopening `/mnt/poseidon/cargo-target` as a writable shared target is an explicit
 migration (`chown`/`chmod` plus a `target-dir` line), not routine rollback. Do not
 delete source, installed tools, or final artifacts.
+
+To remove only the compile queue, revert its commit in chezmoi and run
+`chezmoi update -a --force` on both Athena and Apollo. Both wrappers must be restored
+before `~/lib/rustc_queue.py` is deleted, because large crates fail without it. Leave
+running compilers and the lock files alone.
 
 Pre-change backup: `~/.local/share/sase-host-backups/20260913-poseidon-cargo/`.

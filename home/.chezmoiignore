@@ -40,4 +40,5 @@ projects/github/sase-org/sase-bob
 {{ end }}
 {{ if and (ne .chezmoi.hostname "athena") (ne .chezmoi.hostname "apollo") }}
 bin/whisper_run
+lib/rustc_queue.py
 {{ end }}

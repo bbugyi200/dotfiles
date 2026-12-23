@@ -2,7 +2,8 @@
 
 #################################################################################
 # Render Athena-only chezmoi templates as if hostname were Mac, Apollo or an   #
-# unknown host so only the intended host acquires its Cargo wrapper.            #
+# unknown host so only the intended host acquires its Cargo wrapper, and only  #
+# Athena and Apollo acquire the queue module both wrappers load.                #
 #################################################################################
 
 function render_ignore() {
@@ -22,7 +23,9 @@ function test_apollo_gets_cargo_config_without_poseidon() {
   rendered="$(render_ignore apollo)"
   assert_not_contains ".cargo/config.toml" "${rendered}"
   assert_not_contains "bin/apollo-rustc-wrapper" "${rendered}"
+  assert_not_contains "lib/rustc_queue.py" "${rendered}"
   assert_contains "bin/sase-rustc-wrapper" "${rendered}"
+  assert_contains "lib/poseidon_cache.sh" "${rendered}"
   assert_contains "poseidon-cache-watch.timer" "${rendered}"
   assert_contains ".config/sccache/config" "${rendered}"
 }
@@ -34,7 +37,10 @@ function test_mac_ignores_poseidon_and_apollo_files() {
   assert_contains "bin/poseidon-cache-watch" "${rendered}"
   assert_contains "sccache" "${rendered}"
   assert_contains "poseidon-cache-watch.timer" "${rendered}"
+  assert_contains "bin/sase-rustc-wrapper" "${rendered}"
+  assert_contains "lib/poseidon_cache.sh" "${rendered}"
   assert_contains "bin/apollo-rustc-wrapper" "${rendered}"
+  assert_contains "lib/rustc_queue.py" "${rendered}"
 }
 
 function test_athena_does_not_ignore_poseidon_files() {
@@ -42,6 +48,8 @@ function test_athena_does_not_ignore_poseidon_files() {
   rendered="$(render_ignore athena)"
   assert_not_contains ".cargo/config.toml" "${rendered}"
   assert_not_contains "bin/sase-rustc-wrapper" "${rendered}"
+  assert_not_contains "lib/poseidon_cache.sh" "${rendered}"
+  assert_not_contains "lib/rustc_queue.py" "${rendered}"
   assert_contains "bin/apollo-rustc-wrapper" "${rendered}"
 }
 
@@ -50,7 +58,9 @@ function test_unknown_host_ignores_both_wrappers_and_cargo() {
   rendered="$(render_ignore some-other-host)"
   assert_contains ".cargo/config.toml" "${rendered}"
   assert_contains "bin/sase-rustc-wrapper" "${rendered}"
+  assert_contains "lib/poseidon_cache.sh" "${rendered}"
   assert_contains "bin/apollo-rustc-wrapper" "${rendered}"
+  assert_contains "lib/rustc_queue.py" "${rendered}"
 }
 
 function test_cargo_config_renders_athena_and_mac_configs() {
