@@ -206,13 +206,14 @@ sccache_config_status() {
   printf 'ok\n'
 }
 
+# Prints an integer. The exporter writes counters like 4.300000e+01.
 smart_prom_value() {
   local metric="$1"
   local disk="$2"
   local file="$3"
   awk -v metric="$metric" -v disk="$disk" '
     $0 ~ "^" metric "\\{" && $0 ~ "disk=\"" disk "\"" {
-      print $NF
+      printf "%.0f\n", $NF
       exit
     }
   ' "$file"

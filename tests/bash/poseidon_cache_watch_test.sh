@@ -36,8 +36,8 @@ EOF
   chmod 0555 "${TEST_TMP}/poseidon/cargo-target"
   now="$(date +%s)"
   cat >"${TEST_TMP}/smart.prom" <<EOF
-smartmon_reallocated_sector_ct_raw_value{disk="/dev/sdc",type="sat"} 43
-smartmon_runtime_bad_block_raw_value{disk="/dev/sdc",type="sat"} 43
+smartmon_reallocated_sector_ct_raw_value{disk="/dev/sdc",type="sat"} 4.300000e+01
+smartmon_runtime_bad_block_raw_value{disk="/dev/sdc",type="sat"} 4.300000e+01
 smartmon_device_smart_healthy{disk="/dev/sdc",type="sat"} 1
 smartmon_smartctl_run{disk="/dev/sdc",type="sat"} ${now}
 EOF
@@ -205,7 +205,7 @@ function test_root_recovers_only_after_alert() {
 function test_smart_growth_points_at_the_exit_rule() {
   POSEIDON_FAKE_AVAIL=200000000000 POSEIDON_FAKE_USED_PCT=1 run_watch
   assert_not_contains "KEY=smart" "$(notify_log)"
-  sed -i '/reallocated/s/43$/44/' "${TEST_TMP}/smart.prom"
+  sed -i '/reallocated/s/4.300000e+01$/4.400000e+01/' "${TEST_TMP}/smart.prom"
   POSEIDON_FAKE_AVAIL=200000000000 POSEIDON_FAKE_USED_PCT=1 run_watch
   assert_contains "KEY=smart" "$(notify_log)"
   assert_contains "baseline of 43" "$(notify_log)"
