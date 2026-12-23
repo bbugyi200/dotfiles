@@ -10,6 +10,16 @@ memory:
 managed_tmp:
   agent_cargo_incremental: true
 
+# Temporary load limits for epic tailnet-3n.1: athena ran more agent builds than
+# its memory and root disk can carry. That epic's `measure` phase decides which
+# of these to loosen once the Rust compile queue is proven.
+max_running_agents: 8
+agent_scope:
+  slice: sase-agents.slice
+tool_runs:
+  admission:
+    max_concurrent: { check: 2 }
+
 telegram:
   commands:
     tasks:
