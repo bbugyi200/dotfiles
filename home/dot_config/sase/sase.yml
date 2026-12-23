@@ -116,14 +116,17 @@ macros:
   codex3: "gpt-5.3-codex"
   codex: "codex/gpt-6.3-astra"
   grill:
+    description:
+      Have one or more models review a plan, in order, before it is proposed.
     input:
-      model_name:
-        type: line
+      models:
+        type: model
         default: codex/gpt-6.3-astra
-        description: The model we should hand off to so a second agent reviews the plan
-          before proposing.
+        repeatable: true
+        description: Reviewer models, in order. The last one proposes the plan.
     content: |-
-      Before proposing your plan, hand-off to the {{ model_name }} model to review and improve it (iff it can find improvements it has high confidence in). Once that agent completes its reviews and edits (if any) to the plan, it should propose it.
+      {% set reviewers = [models] if models is string else models -%}
+      Don't propose your plan yourself. Once it validates, use `/sase_handoff` to have it reviewed by `{{ reviewers | join("`, then `") }}`. {% if reviewers | length > 1 %}Each{% else %}The{% endif %} reviewer should make only improvements it has high confidence in, use `/sase_var` to set `grill_notes` to a JSON list of one-line strings saying what it changed and why (`[]` if nothing), and then {% if reviewers | length > 1 %}hand off to the next reviewer with these same instructions. Only the last reviewer proposes the plan{% else %}propose the plan{% endif %}.
   if_so_plan: |-
     If so, use your /sase_plan skill to plan the appropriate changes.
   m_agy: "%model:agy/gemini-4-hydrogen-high"
