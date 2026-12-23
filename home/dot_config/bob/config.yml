@@ -365,6 +365,7 @@ plugins:
     - bob-articles
     - bob-command-mode
     - bob-chips
+    - bob-conflicts
     - bob-emoji
     - bob-ledger-tools
     - bob-mail
