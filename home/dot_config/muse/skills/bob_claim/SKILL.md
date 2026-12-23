@@ -52,6 +52,8 @@ other members keep working and the claim resolves for the swarm.
 - NEVER run `sase bead create -T "task(bob)"`, `bob agents bind`, `bob agents update`,
   or edit `~/bob` Markdown files.
 - NEVER edit vault files: `bob` writes every vault byte. Read-only `bob query` is fine.
+  The one exception is a question task's answer, which `sase bob answer` writes through
+  `bob`.
 
 ## Claim, then follow the returned contract
 
@@ -70,6 +72,19 @@ Read the structured result (`status`, `reason`, `bead_id`, `mode`,
 - `conflict` / `refused`: do not retry, do not work around the refusal, and do not
   create a bead. Read `reason`/`message`, fix what it names if it names something
   fixable, and otherwise continue unbound or ask the user.
+
+**Question tasks.** When `delivery_instructions` gives a `sase bob answer` command, the
+task is a question, and its answer belongs on the Bob task. Run that command wherever
+the contract below says `sase bead return … -o done`:
+
+```sh
+sase bob answer <bead_id> '<the answer, in one line>' -n '<detail>' -e <evidence>
+```
+
+It writes the answer, signs it, and records the bead's return. If it fails, fix what it
+reports and run it again. Keep the answer out of the bead and its close note. sase
+refuses a `done` close without the answer. If you cannot find it, or Bryan already
+answered, record a `partial` or `declined` return instead.
 
 Mode contract for the returned `<bead_id>`:
 
