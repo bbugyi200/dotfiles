@@ -43,8 +43,9 @@ one of `note:id`, `[[note#^id]]`, or `path#^id`.
 
 Never claim for background references, examples, dependency links, vault searches,
 meta-prompts asking whether or how to build a task without delivering it, native
-subagent helpers, or non-lead `#research_swarm` segments (only the `.final` lead claims;
-other members keep working and the claim resolves for the swarm).
+subagent helpers, or `#research_swarm` segments that do not own the bead. The `.plan`
+planner owns it when the swarm has one, else the `.final` lead. Only the owner claims;
+other members keep working and the claim resolves for the swarm.
 
 ## Never create the tracking by hand
 
@@ -64,8 +65,8 @@ Read the structured result (`status`, `reason`, `bead_id`, `mode`,
 - `attached` / `already_attached`: this run owns `<bead_id>`. Follow the mode contract
   below using exactly that bead.
 - `skipped` (`not_writer` or `research_swarm_non_lead`): continue the run normally
-  without creating any bead. This host is not the task's writer, or another swarm member
-  owns the claim.
+  without creating any bead. This host is not the task's writer, or another swarm
+  member, named in `message`, owns the claim.
 - `conflict` / `refused`: do not retry, do not work around the refusal, and do not
   create a bead. Read `reason`/`message`, fix what it names if it names something
   fixable, and otherwise continue unbound or ask the user.
@@ -83,10 +84,18 @@ Mode contract for the returned `<bead_id>`:
   record `sase bead return <bead_id> -o … -s … -v … -e …` and close `<bead_id>` through
   the coder's `/sase_final` with `bead_action: "close"` (the approved coder inherits the
   bead).
-- **Research swarm `.final` with `.linker` enabled:** record
+- **Research swarm `.plan` (planning swarm):** follow the plan escalation contract
+  above; the lead and linker never touch `<bead_id>`. If the report recommends not
+  building, propose no plan: record
+  `sase bead return <bead_id> -o done -s "<summary>" -v "<verify>"`
+  `-e <report file:explicit ref> -e <report research: label>`, then
+  `sase bead close <bead_id> --note "<summary>"`. Keep `<bead_id>` open while handing
+  off a question. With a missing or ambiguous report, record no `done` return and leave
+  it open.
+- **Research swarm `.final` with `.linker` enabled, no planner:** record
   `sase bead return <bead_id> -o done -s "<summary>" -v "<verify>"`
   `-e <final_explicit_ref> -e <final_label>` and keep `<bead_id>` open
   (`bead_action: "keep"`); the `.linker` publishes the canonical report.
-- **Research swarm `.final` with `linker=false`:** register the canonical `<name>.md`,
-  record `sase bead return <bead_id> ... -e <file:explicit:<id>>`
+- **Research swarm `.final` with `linker=false`, no planner:** register the canonical
+  `<name>.md`, record `sase bead return <bead_id> ... -e <file:explicit:<id>>`
   `-e research:<YYYYMM>/<name>/<name>.md`, and close `<bead_id>`.

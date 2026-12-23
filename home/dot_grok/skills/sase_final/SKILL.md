@@ -26,6 +26,10 @@ through this skill, including handoff turns: stage the handoff first, then finis
   repository action is `commit`. A repository not being the main repo, not being the
   focus of the turn, or being outside a host prompt scoped to one repository's commit or
   conflict repair is not a reason to leave your own work uncommitted.
+- A checkout you opened from another workspace is read-only and never yours to commit,
+  so the context does not list it as an obligation. If you edited one, move only your
+  changes to your own workspace's checkout of that repo, preserve the other agent's
+  work, and declare your checkout.
 - Every dirty ACE or pager screenshot golden belongs in that repository's commit, even
   when the visible screenshot change appears unrelated to your authored source work.
   Inspect unrelated golden updates instead of silently discarding or deferring them. If

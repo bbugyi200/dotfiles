@@ -39,6 +39,11 @@ for subsequent reads and writes. Never locate or clone a linked repo, sidecar, d
 SASE project, or unlinked GitHub repo another way. Pass `-w <workspace_num>` only when
 running outside the workspace whose repo clone you need.
 
+A checkout in any other workspace, including the primary checkout and another project's
+workspace, is for reading only. When `-w` or `-p` selects one for a linked, sidecar, or
+external repo, `sase repo open` says so on stderr. Edits there are not committed for
+your run and can collide with the agent that owns the workspace.
+
 When the opened repo has an `AGENTS.md`, the command names it on stderr. Read that file
 before reading or editing other files there, even for a read-only look: it carries the
 repo's core memory and the index of its reference notes, and it may not be loaded
@@ -48,7 +53,7 @@ hint prints, normally `sase memory read -p <project> <note> -r "<why>"`.
 When a prompt or other instruction names a path inside a different checkout of a repo
 you opened (its primary checkout or another workspace's clone), use the same
 repo-relative path under the printed path. The host commits only your workspace and the
-checkouts you opened.
+checkouts you opened in it.
 
 Use `sase repo open` when you need to modify a repository or explore a repo tree. Use
 `sase artifact read <ref> "<reason>"` when you need one artifact as recorded context;
@@ -57,9 +62,15 @@ instead of silently opening files.
 
 ## Commit Obligation For Opened Repositories
 
-If you modify a repository opened with this skill, that repository becomes part of this
-turn's final declaration. `/sase_final` will surface it as a repository obligation, and
-it needs a `commit` decision exactly like the primary workspace checkout.
+If you modify a repository opened with this skill in your own workspace, that repository
+becomes part of this turn's final declaration. `/sase_final` will surface it as a
+repository obligation, and it needs a `commit` decision exactly like the primary
+workspace checkout.
+
+A checkout opened from another workspace never becomes your obligation, even when it is
+dirty. If you edited one, open the repo from your own workspace and move only your
+changes there. Leave everything else in that checkout as you found it: it is another
+agent's work.
 
 Long-running turns may open a repo early and only see its dirty obligation much later.
 If you do not recognize the paths, check `sase repo log` and the run's tool-call
