@@ -66,7 +66,6 @@ snippets:
   fixx: "Can you help me diagnose the root cause of this issue and fix it?"
   fixxx: "Can you help me confirm/deny my suspicion, diagnose the true root cause, and fix the issue?"
   fm: "frontmatter"
-  foo: "bar"
   gact: "GitHub Actions"
   gactt: "GitHub Actions is failing with the below error."
   gh: "GitHub"
