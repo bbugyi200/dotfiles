@@ -130,7 +130,7 @@ gkeep:
   # has `bob gkeep sync`: an older one would import a marked note again. To try one note
   # while it is off, run `bob gkeep sync -i REF` on athena. See
   # docs/guides/launch-an-agent-from-your-phone.md in bob-cli.
-  sync: off
+  sync: on
 
 # `bob gcal` projects Google Calendar events onto today's daily note as Event
 # Tasks; see `bob gcal --help` and docs/gcal.md in bob-cli. Run
