@@ -228,11 +228,15 @@ relations:
   # `dependents: move` (here and in complete_labels) first hands S's open
   # dependents to T and records each move on S as a 🧱 MOVED line; a bare
   # label (or `dependents: free`) frees them as a plain close (docs §23).
+  # Use `superseded by` when T replaces S, so tasks waiting on S now wait on T;
+  # use `obsoleted by` when T makes S unnecessary, so those tasks are freed.
   cancel_labels:
     - label: duplicate of
       dependents: move
     - label: superseded by
       dependents: move
+    - label: obsoleted by
+      dependents: free
   # Committing a link with one of these labels also completes the task the label is
   # phrased from ("S implemented by T" completes S), exactly as Ctrl+Enter or capture
   # `!` would. Matched like cancel_labels. Empty completes nothing.
