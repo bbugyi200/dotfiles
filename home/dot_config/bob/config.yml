@@ -122,7 +122,7 @@ gkeep:
   # target: gkeep_inbox.md # optional; vault-relative
   # timeout_secs: 300 # optional adapter timeout
   # Every machine reads this switch. `on` lets `bob gkeep sync` (the bob-gkeep-sync cron
-  # job on athena, the agents.writer host) hand each note tagged `#sase #+project` to one
+  # job on athena, the agents.writer host) hand each note tagged `## #+project` to one
   # agent and show on the note's title how far it has got. `bob gkeep pull` then leaves
   # those notes in Keep until their agent has started, on every machine. While it is off,
   # the job stops before it contacts Keep, and a pull files such a note as a task that
