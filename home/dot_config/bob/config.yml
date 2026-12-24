@@ -215,14 +215,15 @@ freshness:
     ready_keeps: 2 # Ready → P1, and each P-level → the next
     enter: P1 # unprioritized Ready tasks enter the ladder at P1
 
-# Today's plan budget (`bob plan`, capture, tmux, Obsidian) and the NEXT/PENDING/READY
-# lane caps; see `docs/plan.md` in bob-cli. The block is optional: a missing block
+# Today's plan budget (`bob plan`, capture, tmux, Obsidian) and the REVIEW/PENDING/NEXT/
+# READY lane caps; see `docs/plan.md` in bob-cli. The block is optional: a missing block
 # means these defaults. Caps are integers >= 1; the lists hold non-empty
 # strings. Invalid values fall back to the defaults with a warning everywhere
 # except `bob plan`, which exits 2.
 plan:
   max_links: 13 # distinct open Task Links outside exempt entries
-  max_pending: 13 # [/] In Progress lane soft cap, shown as PENDING
+  max_review: 8 # [/] tasks whose agent is waiting on you, shown as REVIEW; older bobs ignore it
+  max_pending: 13 # the other [/] In Progress tasks, shown as PENDING
   max_next: 21 # [*] Next lane soft cap (docs/plan.md)
   max_ready: 34 # soft limit for dashboard READY tasks, excluding Today
   exempt: [PLAN] # open entries that never count as themes
