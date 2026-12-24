@@ -121,6 +121,16 @@ gkeep:
   # device_id: 3f9c0a1b2c3d4e5f # optional hex; default derived from email
   # target: gkeep_inbox.md # optional; vault-relative
   # timeout_secs: 300 # optional adapter timeout
+  # Every machine reads this switch. `on` lets `bob gkeep sync` (the bob-gkeep-sync cron
+  # job on athena, the agents.writer host) hand each note tagged `#sase #+project` to one
+  # agent and show on the note's title how far it has got. `bob gkeep pull` then leaves
+  # those notes in Keep until their agent has started, on every machine. While it is off,
+  # the job stops before it contacts Keep, and a pull files such a note as a task that
+  # starts no agent. Turn it on only when athena, apollo and the Mac all run a bob that
+  # has `bob gkeep sync`: an older one would import a marked note again. To try one note
+  # while it is off, run `bob gkeep sync -i REF` on athena. See
+  # docs/guides/launch-an-agent-from-your-phone.md in bob-cli.
+  sync: off
 
 # `bob gcal` projects Google Calendar events onto today's daily note as Event
 # Tasks; see `bob gcal --help` and docs/gcal.md in bob-cli. Run

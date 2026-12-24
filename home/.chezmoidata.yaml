@@ -80,6 +80,13 @@ cron:
         Nightly Bob Obsidian maintenance: shared sync, then collect-done + sync
         push
       command: '. "$HOME/.config/nvm/nvm.sh"; nvm use --silent default; bob nightly'
+    - name: bob-gkeep-sync
+      machines: [athena]
+      schedule: "*/5 * * * *"
+      description: >-
+        Hand Google Keep notes tagged for an agent to SASE; does nothing until
+        gkeep.sync is on in ~/.config/bob/config.yml
+      command: bob gkeep sync -q
     - name: pass-git-sync
       machines: [athena]
       schedule: "0 * * * *"
