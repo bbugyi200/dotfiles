@@ -56,7 +56,9 @@ Do not hand off for:
 - `-j, --json` — print a machine-readable hand-off summary instead of the rich one.
 - `-m, --model MODEL` — model or alias for the successor (`opus`, `opus@high`, `sonnet`,
   `codex/gpt-5`). Default: inherit this agent's model.
-- `-n, --name TOKEN` — successor role token: `review` yields `<session>--review`.
+- `-n, --name TOKEN` — successor role token: `review` yields `<session>--review`. A
+  taken name is numbered (`<session>--review_2`) and keeps the role `review`, so you can
+  reuse a role. The summary previews the name; the host settles it after your turn ends.
   Default: the next free numbered session member.
 - `-r, --reason TEXT` — one-line reason, recorded on the successor and shown in agent
   lists.

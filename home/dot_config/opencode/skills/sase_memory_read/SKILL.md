@@ -79,5 +79,5 @@ sase memory read tui_perf.md -r "Need TUI performance gotchas before changing TU
 sase memory read glossary:stitch glossary:patch -r "Need the stitch/patch vocabulary"
 sase memory read roster:glossary glossary:stitch -r "Need the glossary catalog plus the stitch term"
 sase memory read glossary -r "Need the whole glossary"
-sase memory read -p tailnet fleet_alerting.md -r "Need the alert routing rules before changing the opened tailnet repo"
+sase memory read -p fleet fleet_alerting.md -r "Need the alert routing rules before changing the opened fleet repo"
 ```
