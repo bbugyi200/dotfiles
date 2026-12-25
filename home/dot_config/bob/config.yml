@@ -222,7 +222,7 @@ freshness:
 # except `bob plan`, which exits 2.
 plan:
   max_links: 13 # distinct open Task Links outside exempt entries
-  max_review: 8 # [/] tasks whose agent is waiting on you, shown as REVIEW; older bobs ignore it
+  max_review: 13 # [/] tasks whose agent is waiting on you, shown as REVIEW; older bobs ignore it
   max_pending: 13 # the other [/] In Progress tasks, shown as PENDING
   max_next: 21 # [*] Next lane soft cap (docs/plan.md)
   max_ready: 34 # soft limit for dashboard READY tasks, excluding Today
