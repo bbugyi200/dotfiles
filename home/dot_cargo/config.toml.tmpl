@@ -9,7 +9,7 @@ jobs = 16
 rustc-wrapper = "{{ .chezmoi.homeDir }}/bin/apollo-rustc-wrapper"
 {{- end }}
 {{- if eq .chezmoi.hostname "Kellys-MacBook-Pro" -}}
-# Mac disk guard (tailnet): keep file:line backtraces, drop variable-level debug
+# Mac disk guard (fleet): keep file:line backtraces, drop variable-level debug
 # info, and drop dependency debug info entirely to slow target/ growth.
 [profile.dev]
 debug = "line-tables-only"

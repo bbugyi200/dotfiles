@@ -34,7 +34,7 @@ cron:
   # keeps failing, and the recovery. When sendmail is unavailable it prints
   # the failure summary and tail to stderr instead, so cron's MAILTO path
   # still works. Overlap and dark-wake skips never mail. Every machine has a
-  # mail path, and the tailnet repo's `fleet/alertctl` renders each one from
+  # mail path, and the fleet repo's `fleet/alertctl` renders each one from
   # `fleet/fleet.toml`; nothing here holds addresses or secrets:
   # - athena uses Mailjet (`/etc/postfix/sasl_passwd`,
   #   `relayhost = in-v3.mailjet.com:587`).
@@ -46,10 +46,10 @@ cron:
   #   name, Postfix's own DNS lookup does not) and rewrites the local sender
   #   with `sender_canonical_maps = inline:{ bbugyi=bryan@bbugyi.ddns.net }`.
   #   athena's `/etc/postfix/main.cf` is rendered by `alertctl` from the
-  #   tailnet repo's `fleet/fleet.toml`: its `mynetworks` allows the Mac's
+  #   fleet repo's `fleet/fleet.toml`: its `mynetworks` allows the Mac's
   #   tailnet /32 (`100.108.201.99/32`) and /128, never the whole
   #   100.64.0.0/10 range, and athena accepts port 25 only on loopback and
-  #   tailscale0. The tailnet watcher alerts (MailRelayDrift) if the Mac's
+  #   tailscale0. The fleet watcher alerts (MailRelayDrift) if the Mac's
   #   relayhost drifts. macOS upgrades can reset `/etc/postfix/main.cf`;
   #   reapply with:
   #     sudo postconf -e 'relayhost = [athena.tail297af1.ts.net]:25'
@@ -110,7 +110,7 @@ cron:
       schedule: "41 * * * *"
       description: >-
         Hourly guarded sweep of unowned build output, idle /var/tmp scratch, old agent
-        transcripts, and tool caches (tailnet hosts/athena/disk-sweep)
+        transcripts, and tool caches (fleet hosts/athena/disk-sweep)
       command: >-
         nice -n 19 ionice -c 3 python3 -I
         "$HOME/.local/libexec/athena-disk-sweep/athena-disk-sweep"
@@ -131,7 +131,7 @@ cron:
       description: >-
         Guarded 10-minute sweep of unowned build output, idle /tmp scratch, old agent
         transcripts, and tool caches; normal mode is throttled hourly
-        (tailnet hosts/apollo/disk-sweep)
+        (fleet hosts/apollo/disk-sweep)
       command: >-
         nice -n 19 ionice -c 3 python3 -I
         "$HOME/.local/libexec/apollo-disk-sweep/apollo-disk-sweep" --apply

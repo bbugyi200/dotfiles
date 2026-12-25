@@ -12,7 +12,7 @@ managed_tmp:
 
 # Temporary load limits for epic tailnet-3n.1: athena ran more agent builds than
 # its memory and root disk can carry. The first busy night did not call for a
-# change. athena/overnight-load-2026-12.md in the tailnet repo has the results and
+# change. athena/overnight-load-2026-12.md in the fleet repo has the results and
 # the steps for loosening; tailnet-41 tracks that work.
 max_running_agents: 8
 agent_scope:
@@ -109,7 +109,7 @@ axe:
             source: projects
             # Code-project allowlist; bbugyi200 area-note repos (body, cash, dev, job, love, and future ones) are
             # intentionally excluded. Add new code projects here when they should receive documentation refreshes.
-            names: [actstat, bob-cli, sase, sase-spotify, tailnet]
+            names: [actstat, bob-cli, fleet, sase, sase-spotify]
     ci_watch:
       description: |-
         Watch GitHub Actions health across SASE repos and submit guarded releases

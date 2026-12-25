@@ -26,7 +26,7 @@ PGREP_BIN="${PGREP_BIN:-/usr/bin/pgrep}"
 
 SSH_OPTS=(-o BatchMode=yes -o ConnectTimeout=8 -o ConnectionAttempts=1 -o ServerAliveInterval=15 -o ServerAliveCountMax=4)
 
-# Spike parameters (tailnet runbook mac/screen-recording-2026-11.md).
+# Spike parameters (fleet runbook mac/screen-recording-2026-11.md).
 DURATION_TOLERANCE="${MACREC_SHIP_TOLERANCE:-2.0}"
 APOLLO_MIN_FREE_KB=$((5 * 1024 * 1024))
 PRUNE_LIMIT_BYTES=$((2 * 1024 * 1024 * 1024))

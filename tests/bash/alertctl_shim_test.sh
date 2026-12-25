@@ -1,7 +1,7 @@
 #!/bin/bash
 
 ################################################################################
-# Tests for the alertctl shim that execs the tailnet checkout's fleet/alertctl. #
+# Tests for the alertctl shim that execs the fleet checkout's fleet/alertctl.  #
 ################################################################################
 
 SCRIPT="$PWD/home/bin/executable_alertctl"
@@ -30,21 +30,21 @@ EOF
 }
 
 function test_execs_default_checkout_with_arguments_and_exit_code() {
-  write_fake_tool "$TEST_HOME/projects/github/bbugyi200/tailnet"
+  write_fake_tool "$TEST_HOME/projects/github/bbugyi200/fleet"
 
   local output rc
-  output="$(env -u TAILNET_REPO HOME="$TEST_HOME" "$SCRIPT" diff athena --json 'two words' 2>&1)"
+  output="$(env -u FLEET_REPO HOME="$TEST_HOME" "$SCRIPT" diff athena --json 'two words' 2>&1)"
   rc=$?
 
   assert_equals 7 "$rc"
   assert_equals "fake alertctl: [diff] [athena] [--json] [two words]" "$output"
 }
 
-function test_tailnet_repo_overrides_default_checkout() {
+function test_fleet_repo_overrides_default_checkout() {
   write_fake_tool "$TEST_TMP/elsewhere"
 
   local output rc
-  output="$(HOME="$TEST_HOME" TAILNET_REPO="$TEST_TMP/elsewhere" "$SCRIPT" hosts 2>&1)"
+  output="$(HOME="$TEST_HOME" FLEET_REPO="$TEST_TMP/elsewhere" "$SCRIPT" hosts 2>&1)"
   rc=$?
 
   assert_equals 7 "$rc"
@@ -53,10 +53,10 @@ function test_tailnet_repo_overrides_default_checkout() {
 
 function test_missing_checkout_gives_friendly_error() {
   local output rc
-  output="$(env -u TAILNET_REPO HOME="$TEST_HOME" "$SCRIPT" status 2>&1)"
+  output="$(env -u FLEET_REPO HOME="$TEST_HOME" "$SCRIPT" status 2>&1)"
   rc=$?
 
   assert_equals 2 "$rc"
-  assert_contains "no tailnet checkout with fleet/alertctl at $TEST_HOME/projects/github/bbugyi200/tailnet" "$output"
-  assert_contains "set TAILNET_REPO" "$output"
+  assert_contains "no fleet checkout with fleet/alertctl at $TEST_HOME/projects/github/bbugyi200/fleet" "$output"
+  assert_contains "set FLEET_REPO" "$output"
 }
