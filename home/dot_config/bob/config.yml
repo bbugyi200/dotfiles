@@ -394,11 +394,12 @@ plugins:
 
 # Vault sync. Hosts in `notes.servers` queue dispatch and reading-task changes for the
 # enrolled Mac to write into the notes, and the Mac's side stays when both changed the
-# same words. Still off: turn it on only in the order that "Turning it on" in bob-cli
-# docs/vault-git-sync.md gives. Removing the key stops new queueing. Older bob builds
-# ignore this block.
-# notes:
-#   servers: [athena, apollo]
+# same words. On since 2026-12-25, after "Turning it on" in bob-cli
+# docs/vault-git-sync.md. Every machine needs the same list. Removing the key stops new
+# queueing; do that before any machine goes back to an older bob ("Going back to an older
+# Bob" there). Older bob builds ignore this block.
+notes:
+  servers: [athena, apollo]
 
 # Period stats strips chart the 5 biggest root parents; the rest fold into
 # "N more". Current bob ignores unknown `stats:` keys, so this is safe before
