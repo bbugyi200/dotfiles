@@ -40,6 +40,14 @@ axe:
       jobs:
         dispatch_tick:
           enabled: true
+    # The short lane: takes a new tag seconds after the vault sync that brought
+    # it. bob_dispatch does the same work a minute later, so this can be turned
+    # off at any time. The scheduler reads this only when it starts: run
+    # `sase scheduler restart` after a change.
+    bob_dispatch_lane:
+      jobs:
+        dispatch_lane:
+          enabled: true
     run_every:
       description: |-
         Propose scheduled maintenance for configured projects once a minute
