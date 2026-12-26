@@ -37,6 +37,9 @@ bob_sase:
   allow_public: true
   dispatch:
     enabled: true
+  # Edits to a task reach its bead and the agent at work on it.
+  live_updates:
+    enabled: true
 
 feature_flags:
   approved_launch: true
