@@ -17,6 +17,7 @@ tags
 {{ end }}
 {{ if ne .chezmoi.os "darwin" }}
 .config/roost
+bin/sase_update_when_idle
 {{ end }}
 {{ if and (ne .chezmoi.hostname "athena") (ne .chezmoi.hostname "Kellys-MacBook-Pro") (ne .chezmoi.hostname "apollo") }}
 .cargo/config.toml

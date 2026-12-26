@@ -748,3 +748,9 @@ To change a job:
 Check the result with `cronctl status --all`, and read a job's output with
 `cronctl logs <job> --machine <machine>`. Never use `crontab -e` for a lasting job, and
 never edit inside the managed block: the next sync overwrites it.
+
+The Mac's hourly `sase-update` job runs `~/bin/sase_update_when_idle`, which updates
+SASE at most once a day: on AC power, with no agent running, at night or once an update
+is overdue and nobody is using the Mac. `sase_update_when_idle --dry-run` prints each
+condition and the decision. After a failed update the job keeps failing until one
+succeeds, so `cronrun` sends its daily reminder instead of a false recovery.

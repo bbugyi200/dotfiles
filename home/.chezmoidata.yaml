@@ -124,6 +124,11 @@ cron:
       schedule: "*/5 * * * *"
       description: Run Bob's due background work in one ordered pass
       command: bob tick
+    - name: sase-update
+      machines: [mac]
+      schedule: "17 * * * *"
+      description: Update SASE at most once a day, when the Mac is idle and on AC power
+      command: sase_update_when_idle
     # apollo
     - name: apollo-disk-sweep
       machines: [apollo]

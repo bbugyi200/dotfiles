@@ -1,0 +1,362 @@
+#!/bin/bash
+
+#################################################################################
+# sase_update_when_idle: update SASE at most once a day, when it is safe.       #
+#                                                                               #
+# The hourly `sase-update` cron job on the MacBook runs this through cronrun.   #
+# Most runs only decide that now is not the time.                               #
+#                                                                               #
+# cronrun mails the first failure, a daily reminder while the job keeps         #
+# failing, and "recovered" on the next exit 0. So a skipped run after a failed  #
+# attempt exits 1 again: exit 0 would announce a recovery that did not happen.  #
+#                                                                               #
+# State lives in ~/.local/state/sase_update_when_idle/:                         #
+#   state             key=value: last_attempt and last_success (epoch seconds)  #
+#                     and failure (why the last attempt failed). The last       #
+#                     attempt succeeded when the two times are equal.           #
+#   last_update.json  what the last `sase update -j` printed                    #
+#                                                                               #
+# Keep this script bash 3.2-compatible (macOS /bin/bash), like cronrun, and     #
+# free of GNU-only flags.                                                       #
+#################################################################################
+
+# The check_* functions are called by name.
+# shellcheck disable=SC2317
+
+ATTEMPT_GAP_SECONDS=$((20 * 3600))
+OVERDUE_SECONDS=$((36 * 3600))
+IDLE_SECONDS=$((30 * 60))
+NIGHT_START_HOUR=1
+NIGHT_END_HOUR=6
+
+STATE_DIR="${HOME}/.local/state/sase_update_when_idle"
+STATE_FILE="${STATE_DIR}/state"
+UPDATE_JSON="${STATE_DIR}/last_update.json"
+
+function usage() {
+  cat <<'EOM'
+usage: sase_update_when_idle [-h] [-n]
+
+Update SASE at most once a day, and only when it is safe. The sase-update cron
+job runs this every hour on the MacBook.
+
+It updates only when all of these are true:
+  - the last attempt was at least 20 hours ago
+  - the Mac is on AC power
+  - it is between 01:00 and 06:00, or the last success was over 36 hours ago
+    and nobody has touched the Mac for 30 minutes
+  - `sase agent list` shows no agent
+
+Then it runs `sase update -j` under `caffeinate -i`, followed by
+`sase bob doctor`. An update that gives way to a running launch does not count
+as an attempt.
+
+Optional Arguments
+------------------
+-h | --help
+    View this help message.
+
+-n | --dry-run
+    Print each condition and the decision. Changes nothing and exits 0.
+
+Exit Status
+-----------
+0 after a success, and for a skipped run when the last attempt succeeded (or
+there was none). 1 after a failed attempt, and for every skipped run until an
+attempt succeeds. 2 for a usage error.
+EOM
+}
+
+function is_uint() {
+  case "$1" in
+  '' | *[!0-9]*) return 1 ;;
+  *) return 0 ;;
+  esac
+}
+
+# Print a number of seconds as "21h 5m".
+function duration() {
+  printf '%dh %dm' $(($1 / 3600)) $((($1 % 3600) / 60))
+}
+
+#############################
+#  State                    #
+#############################
+# Print one value from the state file.
+function state_value() {
+  [[ -f "${STATE_FILE}" ]] || return 0
+  LC_ALL=C sed -n "s/^$1=//p" "${STATE_FILE}" | head -n 1
+}
+
+# Print a time from the state file. Prints nothing when it is missing, is not a
+# time, or lies in the future, so a damaged file can never block updates.
+function state_time() {
+  local value
+  value="$(state_value "$1")"
+  case "${value}" in
+  0* | ????????????*) return 0 ;;
+  esac
+  is_uint "${value}" && [[ "${value}" -le "${NOW}" ]] && printf '%s' "${value}"
+  return 0
+}
+
+function load_state() {
+  LAST_ATTEMPT="$(state_time last_attempt)"
+  LAST_SUCCESS="$(state_time last_success)"
+  LAST_FAILURE="$(state_value failure)"
+  # An empty last_attempt is valid: the only update so far was deferred.
+  if [[ -f "${STATE_FILE}" && -z "${LAST_ATTEMPT}" ]] &&
+    ! LC_ALL=C grep -q '^last_attempt=$' "${STATE_FILE}"; then
+    printf 'warning: ignoring the damaged state file %s\n' "${STATE_FILE}" >&2
+  fi
+}
+
+# write_state <last_attempt> <last_success> <failure>: replace the state file.
+function write_state() {
+  local tmp
+  mkdir -p "${STATE_DIR}" || return 1
+  tmp="$(mktemp "${STATE_DIR}/.state.XXXXXX")" || return 1
+  if printf 'last_attempt=%s\nlast_success=%s\nfailure=%s\n' "$1" "$2" "$3" >"${tmp}" &&
+    mv -f "${tmp}" "${STATE_FILE}"; then
+    return 0
+  fi
+  rm -f "${tmp}"
+  return 1
+}
+
+function last_attempt_failed() {
+  [[ -n "${LAST_ATTEMPT}" && "${LAST_SUCCESS}" != "${LAST_ATTEMPT}" ]]
+}
+
+#############################
+#  Conditions               #
+#############################
+# Each check sets NOTE and returns 0 when its condition holds. The agent check
+# returns 2 when it cannot tell.
+
+function check_last_attempt() {
+  local age
+  if [[ -z "${LAST_ATTEMPT}" ]]; then
+    NOTE="no attempt on record"
+    return 0
+  fi
+  age=$((NOW - LAST_ATTEMPT))
+  NOTE="the last attempt was $(duration "${age}") ago (20h needed)"
+  [[ "${age}" -ge "${ATTEMPT_GAP_SECONDS}" ]]
+}
+
+function check_power() {
+  case "$(pmset -g batt 2>/dev/null)" in
+  *"'AC Power'"*)
+    NOTE="on AC power"
+    return 0
+    ;;
+  esac
+  NOTE="not on AC power"
+  return 1
+}
+
+# Print how long ago somebody last used the keyboard, mouse, or trackpad.
+function idle_seconds() {
+  local nanoseconds
+  nanoseconds="$(ioreg -r -c IOHIDSystem -d 1 2>/dev/null |
+    sed -n 's/.*"HIDIdleTime" = \([0-9][0-9]*\).*/\1/p' | head -n 1)"
+  is_uint "${nanoseconds}" || return 1
+  printf '%s' $((nanoseconds / 1000000000))
+}
+
+function check_time() {
+  local hour success_note idle
+  hour=$((10#${CLOCK%%:*}))
+  if [[ "${hour}" -ge "${NIGHT_START_HOUR}" && "${hour}" -lt "${NIGHT_END_HOUR}" ]]; then
+    NOTE="${CLOCK} is between 01:00 and 06:00"
+    return 0
+  fi
+  if [[ -z "${LAST_SUCCESS}" ]]; then
+    success_note="no success on record"
+  else
+    success_note="the last success was $(duration $((NOW - LAST_SUCCESS))) ago (over 36h needed)"
+    if [[ $((NOW - LAST_SUCCESS)) -le "${OVERDUE_SECONDS}" ]]; then
+      NOTE="${CLOCK} is not between 01:00 and 06:00, and ${success_note}"
+      return 1
+    fi
+  fi
+  if ! idle="$(idle_seconds)"; then
+    NOTE="${CLOCK} is not between 01:00 and 06:00, and the idle time is unknown"
+    return 1
+  fi
+  NOTE="${CLOCK} is not between 01:00 and 06:00, but ${success_note}; idle for $(duration "${idle}") (30m needed)"
+  [[ "${idle}" -ge "${IDLE_SECONDS}" ]]
+}
+
+function check_agents() {
+  local agents count
+  if ! agents="$(sase agent list -j </dev/null)" ||
+    ! count="$(printf '%s' "${agents}" |
+      jq -r 'if type == "array" then length else error("not a list") end')" ||
+    ! is_uint "${count}"; then
+    NOTE="could not read the agent list"
+    return 2
+  fi
+  NOTE="${count} agent(s) in the agent list"
+  [[ "${count}" -eq 0 ]]
+}
+
+#############################
+#  Outcomes                 #
+#############################
+# End a run that did not count as an attempt.
+function skip() {
+  printf 'skipped: %s\n' "$1"
+  last_attempt_failed || exit 0
+  printf 'the last attempt, %s ago, failed: %s\n' \
+    "$(duration $((NOW - LAST_ATTEMPT)))" "${LAST_FAILURE:-unknown reason}"
+  exit 1
+}
+
+function fail_attempt() {
+  local reason="${1//$'\n'/; }"
+  reason="${reason:0:500}"
+  printf 'failed: %s\n' "${reason}"
+  write_state "${NOW}" "${LAST_SUCCESS}" "${reason}" ||
+    printf 'error: could not write %s\n' "${STATE_FILE}" >&2
+  exit 1
+}
+
+# Print why `sase update` failed, from its JSON.
+function update_error() {
+  jq -r '
+    ([.error, (.dev.packages[]? | select(.status == "failed") | .reason)]
+      | map(select(. != null)) | unique | .[]),
+    (.log_path // empty | "full log: \(.)")
+  ' "${UPDATE_JSON}" 2>/dev/null
+}
+
+# Print each problem in an update that exited 0. `sase update` reports a failed
+# restart, and a checkout it could not bring up to date, without failing.
+# Returns 1 when the JSON cannot be read.
+function update_problems() {
+  jq -e 'type == "object"' "${UPDATE_JSON}" >/dev/null || return 1
+  jq -r '
+    (["scheduler", .restart], ["gateway", .gateway_restart])
+        as [$name, $restart]
+    | $restart | select(. != null)
+    | select(.status | IN("unconfirmed", "failed", "skipped_core_bindings"))
+    | "the \($name) restart is \(.status): \(.message // .reason)"
+  ' "${UPDATE_JSON}" && jq -r '
+    .dev.plan.packages[]?
+    | select(.fetch_error != null or (.status == "skipped" and .behind != 0))
+    | "\(.name) is not up to date: \(.reason)"
+  ' "${UPDATE_JSON}"
+}
+
+function update_sase() {
+  local rc problems doctor
+  # Record the attempt first. An update that is killed halfway then counts as a
+  # failure instead of starting over every hour.
+  if ! write_state "${NOW}" "${LAST_SUCCESS}" "the update did not finish"; then
+    printf 'error: could not write %s, so SASE was not updated\n' "${STATE_FILE}" >&2
+    exit 1
+  fi
+
+  printf 'updating SASE\n'
+  caffeinate -i sase update -j </dev/null >"${UPDATE_JSON}"
+  rc=$?
+  if [[ "${rc}" -ne 0 ]]; then
+    if jq -e '.dev.deferred == true' "${UPDATE_JSON}" >/dev/null 2>&1; then
+      write_state "${LAST_ATTEMPT}" "${LAST_SUCCESS}" "${LAST_FAILURE}" ||
+        fail_attempt "could not take back the attempt of a deferred update"
+      skip "the update gave way to a running launch and tries again in an hour"
+    fi
+    fail_attempt "sase update exited ${rc}: $(update_error)"
+  fi
+  problems="$(update_problems)" ||
+    fail_attempt "could not read the result of sase update in ${UPDATE_JSON}"
+  [[ -z "${problems}" ]] || fail_attempt "${problems}"
+
+  if ! doctor="$(sase bob doctor </dev/null 2>&1)"; then
+    printf '%s\n' "${doctor}"
+    fail_attempt "sase bob doctor reports an error"
+  fi
+
+  if ! write_state "${NOW}" "${NOW}" ""; then
+    printf 'error: SASE was updated, but could not write %s\n' "${STATE_FILE}" >&2
+    exit 1
+  fi
+  jq -r 'if .changed then "updated SASE" else "SASE is already current" end' "${UPDATE_JSON}"
+  exit 0
+}
+
+#############################
+#  Main flow                #
+#############################
+function report_dry_run() {
+  local check rc blocker="" unreadable=0
+  printf 'dry run: nothing is changed\n'
+  for check in "${CHECKS[@]}"; do
+    "check_${check}"
+    rc=$?
+    if [[ "${rc}" -eq 0 ]]; then
+      printf '  yes  %-12s  %s\n' "${check}" "${NOTE}"
+      continue
+    fi
+    printf '  no   %-12s  %s\n' "${check}" "${NOTE}"
+    if [[ -z "${blocker}" ]]; then
+      blocker="${NOTE}"
+      [[ "${rc}" -ne 2 ]] || unreadable=1
+    fi
+  done
+  if [[ -z "${blocker}" ]]; then
+    printf 'decision: update now\n'
+  elif [[ "${unreadable}" -eq 1 ]]; then
+    printf 'decision: record a failed attempt, because it %s\n' "${blocker}"
+  else
+    printf 'decision: skip, because %s\n' "${blocker}"
+    if last_attempt_failed; then
+      printf 'the last attempt failed, so this skip would exit 1: %s\n' \
+        "${LAST_FAILURE:-unknown reason}"
+    fi
+  fi
+}
+
+function run() {
+  local dry_run=0 check
+  while [[ "$#" -gt 0 ]]; do
+    case "$1" in
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    -n | --dry-run) dry_run=1 ;;
+    *)
+      printf 'error: unrecognized argument: %s\n\n' "$1" >&2
+      usage >&2
+      exit 2
+      ;;
+    esac
+    shift
+  done
+
+  # One reading, so the epoch and the wall clock agree.
+  read -r NOW CLOCK <<<"$(date '+%s %H:%M')"
+  load_state
+
+  # The agent list comes last: it is the slow check, and the only one whose
+  # failure counts as an attempt.
+  CHECKS=(last_attempt power time agents)
+  if [[ "${dry_run}" -eq 1 ]]; then
+    report_dry_run
+    exit 0
+  fi
+  for check in "${CHECKS[@]}"; do
+    "check_${check}"
+    case "$?" in
+    0) ;;
+    2) fail_attempt "${NOTE}" ;;
+    *) skip "${NOTE}" ;;
+    esac
+  done
+  update_sase
+}
+
+run "$@"
