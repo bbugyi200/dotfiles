@@ -95,6 +95,7 @@ snippets:
   keyyy: "the new `$1` / `$2` keymaps"
   logp: "This issue is occurring on another machine that uses the ../sase-google plugin. I've saved a `sase logs` logpack to the ~/tmp/$1/ directory to help you figure this out."
   ma: "model alias"
+  mach: "on my $1 machine"
   mf: "memory file"
   mrp: "Mentor Review panel"
   nvim: "Neovim (my neovim config lives in my chezmoi repo)"
