@@ -226,6 +226,7 @@ plan:
   max_pending: 13 # the other [/] In Progress tasks, shown as PENDING
   max_next: 21 # [*] Next lane soft cap (docs/plan.md)
   max_ready: 34 # soft limit for dashboard READY tasks, excluding Today
+  split_lane_sections: true # Tasks headings: Review, In Progress, Next; false joins them, unset keeps each note
   exempt: [PLAN] # open entries that never count as themes
   inventory_labels: [LATER, MISC, NEW FEATURES] # open names that are storage, not themes
   default_type: CHORE # last-resort type for tasks without a more specific default
