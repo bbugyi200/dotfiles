@@ -83,6 +83,35 @@ agent_card:
   delegate: true
   gateway_answers: true
   gateway_url: https://athena.tail297af1.ts.net
+  # The Task Card's agent recipes (bob-navigation-hotkeys). Order sets the digits. `mode`
+  # (direct, plan or research) names the `sase bob preview` row that must allow the
+  # launch; `requires_plan` adds the plan row. A saved recipe is matched by the first
+  # macro in `text`, so each recipe needs its own. At most 9 recipes and 6 extras.
+  recipes:
+    - { id: do, name: Do, hint: Work on the task as written, mode: direct }
+    - id: plan
+      name: Plan
+      hint: Plan first, then build
+      text: "#plan"
+      mode: plan
+      default: true
+    - id: research
+      name: Research
+      hint: Research swarm, then a plan
+      text: "#research_swarm(lead_model=@xxlarge,gemini=true,image=true,image_model=codex/gpt-6.3-astra,grok=true,plan=true)"
+      mode: research
+      requires_plan: true
+    - id: fix
+      name: Fix if worth it
+      hint: Decide if it needs doing, then plan
+      text: "Is this something we can or should fix? #if_so_plan"
+      mode: plan
+  # Macros that toggle on their own letter: any letter except a e m n q r x.
+  extras:
+    - { key: b, name: Beautiful, text: "#beau" }
+    - { key: g, name: Grill, text: "#grill" }
+  # Models the card cycles through after the default one, written as `%m:<model>`.
+  models: [opus]
 
 agents_dash:
   enabled: true
