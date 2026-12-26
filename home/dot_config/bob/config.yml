@@ -66,8 +66,12 @@ agents:
   writer: athena
   # Machines a task can name with `%sase:<machine>` or a `sase @<machine>` fence. Only
   # the named machine claims and runs the task; no other machine takes over if it is
-  # down. Every host reads this list, so update athena first when it changes. Each
-  # machine listed here must also run the bob_dispatch tick (sase_<machine>.yml).
+  # down or, like the Mac, often asleep. Every host reads this list, so update athena
+  # first when it changes. Each machine listed here must also run the bob_dispatch tick
+  # (sase_<machine>.yml). A machine whose hostname is not its `name` lists every hostname
+  # it goes by in `hosts`, lowercase with "-" for each dot. The Mac's hostname changes
+  # with its network. A bob older than 2026-12-26 ignores `hosts`, so tasks for the Mac
+  # would wait there with no error: update bob on the Mac before relying on its row.
   machines:
     - name: athena
       label: home server
@@ -77,6 +81,11 @@ agents:
       label: rendezvous server
       color: orange
       gateway_url: https://apollo.tail297af1.ts.net
+    - name: mac
+      hosts: [kellys-macbook-pro-local, kellys-macbook-pro, kellys-mbp]
+      label: MacBook
+      color: green
+      gateway_url: https://kellys-macbook-pro.tail297af1.ts.net
 
 agent_card:
   actions: true

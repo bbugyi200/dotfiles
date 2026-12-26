@@ -12,3 +12,46 @@ ace:
 
 memory:
   h1_title: "kellys_mbp - Kelly's MacBook Pro"
+
+# One agent at a time: memory is this Mac's limit (8 GB, already swapping), not speed.
+# Further tasks wait their turn. A limit saved in the TUI (Ctrl+R in Launch Control)
+# wins over this until it is cleared there.
+max_running_agents: 1
+
+# The gateway answers this machine's gates from Obsidian. Do not enable
+# telegram_receiver here: Telegram allows one getUpdates consumer per bot, and the
+# receiver runs on athena only.
+service:
+  procs:
+    gateway:
+      enabled: true
+
+axe:
+  routines:
+    # Bob #agent dispatch tick (sase-bob). Runs on each machine in bob's
+    # agents.machines; this one handles only the tasks that name `mac`.
+    bob_dispatch:
+      jobs:
+        dispatch_tick:
+          enabled: true
+    # The short lane: takes a new tag seconds after the vault sync that brought
+    # it. bob_dispatch does the same work a minute later, so this can be turned
+    # off at any time. The scheduler reads this only when it starts: run
+    # `sase scheduler restart` after a change.
+    bob_dispatch_lane:
+      jobs:
+        dispatch_lane:
+          enabled: true
+
+# Bob #agent dispatch (sase-bob): the Mac runs only tasks that name it, and asks before
+# each launch, because feature_flags.approved_launch is not set here. Settings shared
+# with athena and apollo live in sase.yml.
+bob_sase:
+  # Also read when you arm a task in Obsidian on the Mac, even one athena will run. The
+  # same goes for modes.research, which sase.yml keeps on.
+  allow_public: true
+  dispatch:
+    enabled: true
+  # Edits to a task reach its bead and the agent at work on it.
+  live_updates:
+    enabled: true
