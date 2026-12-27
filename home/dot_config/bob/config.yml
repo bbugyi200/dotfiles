@@ -150,12 +150,15 @@ highlights:
 
 # `bob gkeep` drains the Google Keep inbox into gkeep_inbox.md as Obsidian
 # tasks; see `bob gkeep --help` and docs/gkeep.md in bob-cli. Run
-# `bob gkeep login` once to store the master token, then `bob gkeep doctor`
-# to diagnose the setup.
+# `bob gkeep login` once, on any machine, to store the master token, then
+# `bob gkeep doctor` to diagnose the setup.
 gkeep:
   email: bryanbugyi34@gmail.com
   # token_command: pass show gkeep/master_token
-  # token_store_command: pass insert -m -f gkeep/master_token
+  # Stores the login's token with `pass insert`, then pushes it, so one login reaches
+  # athena, apollo and the Mac at their next hourly pass-git-sync cron run. bob's default,
+  # `pass insert -m -f gkeep/master_token`, keeps the token on this machine.
+  token_store_command: pass_git_sync --store-gkeep-token
   # device_id: 3f9c0a1b2c3d4e5f # optional hex; default derived from email
   # target: gkeep_inbox.md # optional; vault-relative
   # timeout_secs: 300 # optional adapter timeout

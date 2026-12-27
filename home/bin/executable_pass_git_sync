@@ -1,146 +1,370 @@
 #!/bin/bash
 
-source ~/lib/bugyi.sh
+#################################################################################
+# pass_git_sync: keep this machine's password store even with GitHub.           #
+#                                                                               #
+# The hourly `pass-git-sync` cron job runs this on every machine, and           #
+# `bob gkeep login` stores its token through `--store-gkeep-token`.             #
+#                                                                               #
+# One lock covers a whole run. It is a flock(2) lock on file descriptor 9, so   #
+# the kernel drops it when this script exits. Every child that could outlive    #
+# the script (ssh's ControlPersist master, gpg-agent, `git gc`) starts with     #
+# that descriptor closed.                                                       #
+#                                                                               #
+# Messages go to stderr with printf. The log::* helpers in ~/lib/bugyi.sh       #
+# write through /dev/stderr, which truncates the job log on Linux.              #
+#                                                                               #
+# Keep this script bash 3.2-compatible (macOS /bin/bash), like cronrun, and     #
+# free of GNU-only flags.                                                       #
+#                                                                               #
+# Test hooks: LOCK_FILE, PASS_GIT_SYNC_LOCK_SECONDS.                            #
+#################################################################################
 
-export USAGE_GRAMMAR=(
-  "[-v]"
-  "-h"
-)
+REMOTE=origin
+BRANCH=master
+UPSTREAM="refs/remotes/${REMOTE}/${BRANCH}"
+GKEEP_ENTRY=gkeep/master_token
 
-read -r -d '' DOC <<EOM
-$(usage)
+LOCK_FILE="${LOCK_FILE:-/var/tmp/pass_git_sync.lock}"
+LOCK_SECONDS="${PASS_GIT_SYNC_LOCK_SECONDS:-60}"
 
-Sync the pass password store with upstream.
+# What sync_store returns. The script itself exits 0, 1, or 2 (see --help).
+SYNC_UNSAFE=1   # the local store needs a person; nothing may write to it
+SYNC_REMOTE=2   # GitHub could not be reached or refused; the store is clean
+SYNC_CONFLICT=3 # both sides changed the same entry; the store is clean
 
-Runs 'pass git pull' followed by 'pass git push'. When no usable SSH agent is
-present in the environment, this script probes the per-login ssh-agent sockets
-under /tmp/ssh-* and uses the newest socket that has loaded identities.
+STORE="${PASSWORD_STORE_DIR:-${HOME}/.password-store}"
+GIT_DIR_PATH=
+REBASE_FROM= # the commit this run is rebasing, while its rebase may be open
 
-Known Limitations
------------------
-- After a reboot, no agent may hold the unlocked GitHub key until you log in and
-  use SSH once. Until then, this script fails fast with a clear log message.
-- Merge conflicts in the password store still require manual resolution.
+function usage() {
+  cat <<'EOM'
+usage: pass_git_sync [-h] [-v] [--store-gkeep-token]
+
+Sync the pass password store with GitHub. Fetches origin/master, rebases local
+commits onto it, and pushes master when it is ahead. If the push fails, for
+example because another machine pushed first, the whole cycle runs once more.
+It never force-pushes.
+
+It changes nothing when the store has uncommitted changes, is not on master
+tracking origin/master, or has an unfinished Git operation such as a rebase.
+
+When two machines changed the same entry, the rebase is undone, so the local
+commit and the one on GitHub both survive. The conflicting files are named with
+the commands that resolve them. Entries are encrypted, so Git cannot merge them.
+
+Git talks to GitHub without prompting, so no SSH agent is needed as long as the
+key works without one. A missing key fails with Git's own message.
+
+Only one run works on the store at a time. Another run waits up to 60 seconds
+for its turn.
 
 Optional Arguments
 ------------------
 -h | --help
     View this help message.
 
+--store-gkeep-token
+    Store the Google Keep token read from stdin as gkeep/master_token, with a
+    sync before and after, all under one lock. `bob gkeep login` runs this as
+    its gkeep.token_store_command. The token is stored even when GitHub cannot
+    be reached; the hourly cron job then pushes it.
+
 -v | --verbose
-    Enable verbose output. This option can be specified multiple times (e.g. -v, -vv, ...).
+    Print each command as it runs.
+
+Exit Status
+-----------
+0 when the store is even with GitHub; 1 when it is not or the lock stayed busy;
+2 for a usage error. With --store-gkeep-token, 0 means the token is stored on
+this machine, even if a sync could not reach GitHub or found a conflict.
 
 Examples
 --------
 pass_git_sync            # Pull and push the password store
-pass_git_sync -v         # Run with verbose output
-
+pass_git_sync -v         # Show each command
+cronctl logs pass-git-sync --machine mac    # What the hourly job said
 EOM
-
-set -e
-
-LOCK_FILE=${LOCK_FILE:-/var/tmp/pass_git_sync.lock}
-
-function run() {
-  parse_cli_args "$@"
-  acquire_lock "$@"
-
-  ensure_usable_ssh_agent
-
-  log::info "Pulling password-store changes..."
-  pass git pull
-
-  log::info "Pushing password-store changes..."
-  pass git push
-
-  log::info "Password-store sync complete."
 }
 
+function say() {
+  # shellcheck disable=SC2059  # the first argument is the format
+  printf "pass_git_sync: $1\n" "${@:2}" >&2
+}
+
+function store_git() {
+  git -C "${STORE}" -c core.quotePath=false "$@" 9>&-
+}
+
+#############################
+#  Lock                     #
+#############################
 function acquire_lock() {
-  if [[ "${PASS_GIT_SYNC_FLOCKED}" == true ]]; then
-    return
-  fi
+  local rc
+  exec 9>>"${LOCK_FILE}" || {
+    say 'cannot open the lock file %s' "${LOCK_FILE}"
+    return 1
+  }
 
-  local exit_code
-  if PASS_GIT_SYNC_FLOCKED=true flock -n -E 75 "${LOCK_FILE}" "$0" "$@"; then
-    exit 0
+  # Both take the same kernel lock, so they exclude each other too.
+  if command -v flock >/dev/null 2>&1; then
+    flock -w "${LOCK_SECONDS}" 9 </dev/null
+    rc=$?
+  else
+    perl -e '
+      use Fcntl qw(:flock);
+      open(my $lock, ">>&=", 9) or die "cannot use the lock: $!\n";
+      my $deadline = time + $ARGV[0];
+      until (flock($lock, LOCK_EX | LOCK_NB)) {
+        exit 1 if time >= $deadline;
+        select(undef, undef, undef, 0.2);
+      }
+    ' "${LOCK_SECONDS}" </dev/null
+    rc=$?
   fi
+  [[ "${rc}" -eq 0 ]] && return 0
 
-  exit_code=$?
-  if [[ "${exit_code}" -eq 75 ]]; then
-    log::info "Another pass_git_sync instance is already running; skipping."
-    exit 0
-  fi
-
-  exit "${exit_code}"
+  say 'gave up after %s seconds: another run still holds %s' \
+    "${LOCK_SECONDS}" "${LOCK_FILE}"
+  return 1
 }
 
-function ensure_usable_ssh_agent() {
-  if ssh_agent_has_identities; then
-    log::debug "Using existing SSH_AUTH_SOCK: ${SSH_AUTH_SOCK}"
-    return
-  fi
-
-  log::info "No usable SSH agent in current environment; probing /tmp/ssh-* sockets."
-
-  local socket
-  while IFS= read -r socket; do
-    [[ -n "${socket}" ]] || continue
-    [[ -S "${socket}" ]] || continue
-
-    log::debug "Checking SSH agent socket: ${socket}"
-    if SSH_AUTH_SOCK="${socket}" ssh_agent_has_identities; then
-      export SSH_AUTH_SOCK="${socket}"
-      log::info "Using SSH agent socket: ${SSH_AUTH_SOCK}"
-      return
+#############################
+#  Store checks             #
+#############################
+# Prints the name of the unfinished Git operation, if there is one.
+function unfinished_operation() {
+  local name
+  for name in rebase-merge rebase-apply sequencer MERGE_HEAD CHERRY_PICK_HEAD \
+    REVERT_HEAD BISECT_LOG; do
+    if [[ -e "${GIT_DIR_PATH}/${name}" ]]; then
+      printf '%s\n' "${name}"
+      return 0
     fi
-  done < <(candidate_ssh_agent_sockets)
-
-  die "No usable SSH agent found. Log in and unlock the GitHub SSH key, then retry."
+  done
+  return 1
 }
 
-function ssh_agent_has_identities() {
-  ssh-add -l >/dev/null 2>&1
+# True when the store is a clean checkout of master tracking origin/master with
+# no Git operation in progress. Says what is wrong otherwise.
+function store_is_safe() {
+  local found
+
+  GIT_DIR_PATH="$(store_git rev-parse --absolute-git-dir 2>/dev/null)" || {
+    say '%s is not a Git repository' "${STORE}"
+    return 1
+  }
+
+  if found="$(unfinished_operation)"; then
+    say 'refusing to touch %s: a Git operation is unfinished (%s)' \
+      "${STORE}" "${found}"
+    return 1
+  fi
+
+  found="$(store_git symbolic-ref --quiet --short HEAD)"
+  if [[ "${found}" != "${BRANCH}" ]]; then
+    say 'refusing to touch %s: it is on %s, not %s' \
+      "${STORE}" "${found:-a detached HEAD}" "${BRANCH}"
+    return 1
+  fi
+
+  found="$(store_git rev-parse --symbolic-full-name '@{upstream}' 2>/dev/null)"
+  if [[ "${found}" != "${UPSTREAM}" ]]; then
+    say 'refusing to touch %s: %s does not track %s/%s' \
+      "${STORE}" "${BRANCH}" "${REMOTE}" "${BRANCH}"
+    return 1
+  fi
+
+  found="$(store_git status --porcelain)" || return 1
+  if [[ -n "${found}" ]]; then
+    say 'refusing to touch %s: it has uncommitted changes:' "${STORE}"
+    printf '%s\n' "${found}" >&2
+    return 1
+  fi
 }
 
-function candidate_ssh_agent_sockets() {
-  find /tmp -maxdepth 2 -path '/tmp/ssh-*/agent.*' -type s -printf '%T@ %p\n' 2>/dev/null |
-    sort -rn |
-    sed 's/^[^ ]* //'
+#############################
+#  Rebase                   #
+#############################
+# Undoes the rebase this run started, and only that one.
+function abort_own_rebase() {
+  local dir
+  [[ -n "${REBASE_FROM}" ]] || return 0
+  for dir in rebase-merge rebase-apply; do
+    if [[ "$(cat "${GIT_DIR_PATH}/${dir}/orig-head" 2>/dev/null)" == "${REBASE_FROM}" ]]; then
+      store_git rebase --abort >&2
+    fi
+  done
+  REBASE_FROM=
 }
 
-function parse_cli_args() {
-  log::debug "Command-Line Arguments: ($*)"
+function explain_conflict() {
+  local before="$1" conflicts="$2"
+  say 'CONFLICT: this machine and GitHub both changed:'
+  printf '%s\n' "${conflicts}" | sed 's/^/  /' >&2
+  cat >&2 <<EOM
+Nothing was lost. This machine still has its own commits (up to ${before:0:7}),
+and GitHub still has the other version. Entries are encrypted, so pick one side:
+  cd ${STORE}
+  git rebase ${REMOTE}/${BRANCH}
+Then, for each file above, keep GitHub's version:
+  git checkout --ours -- <file> && git add -- <file>
+or keep this machine's version:
+  git checkout --theirs -- <file> && git add -- <file>
+and finish with:
+  git -c core.editor=true rebase --continue && pass_git_sync
+EOM
+}
 
-  eval set -- "$(getopt -o "h,v" -l "help,verbose" -- "$@")"
+# Puts the local commits on top of origin/master, or leaves the store exactly
+# as it was.
+function rebase_onto_upstream() {
+  local before conflicts
+  before="$(store_git rev-parse HEAD)" || return "${SYNC_UNSAFE}"
 
-  VERBOSE=0
-  while [[ -n "$1" ]]; do
-    case $1 in
+  # rerere could stage a remembered answer and hide the conflict from us.
+  REBASE_FROM="${before}"
+  if store_git -c rerere.enabled=false rebase --quiet --no-autostash \
+    "${UPSTREAM}" >&2; then
+    REBASE_FROM=
+    return 0
+  fi
+
+  conflicts="$(store_git diff --name-only --diff-filter=U)"
+  abort_own_rebase
+
+  if ! store_is_safe || [[ "$(store_git rev-parse HEAD)" != "${before}" ]]; then
+    say 'could not undo the rebase; the local commits are safe in %s' "${before}"
+    return "${SYNC_UNSAFE}"
+  fi
+
+  if [[ -n "${conflicts}" ]]; then
+    explain_conflict "${before}" "${conflicts}"
+  else
+    say 'the rebase failed and was undone; see the Git message above'
+  fi
+  return "${SYNC_CONFLICT}"
+}
+
+#############################
+#  Sync                     #
+#############################
+# Runs under the lock. Reads nothing from stdin, which may hold a token.
+function sync_store() {
+  local attempt counts ahead behind pulled=0
+
+  store_is_safe || return "${SYNC_UNSAFE}"
+
+  for attempt in 1 2; do
+    if ! store_git fetch --quiet "${REMOTE}"; then
+      say 'could not fetch from %s' "${REMOTE}"
+      return "${SYNC_REMOTE}"
+    fi
+
+    counts="$(store_git rev-list --left-right --count "HEAD...${UPSTREAM}")" ||
+      return "${SYNC_UNSAFE}"
+    read -r ahead behind <<<"${counts}"
+
+    if [[ "${behind}" -gt 0 ]]; then
+      rebase_onto_upstream || return
+      pulled=$((pulled + behind))
+      # The rebase drops a local commit that GitHub already has.
+      ahead="$(store_git rev-list --count "${UPSTREAM}..HEAD")" ||
+        return "${SYNC_UNSAFE}"
+    fi
+
+    if [[ "${ahead}" -eq 0 ]] ||
+      store_git push --quiet "${REMOTE}" "refs/heads/${BRANCH}:refs/heads/${BRANCH}"; then
+      say 'even with %s/%s at %s (pulled %s, pushed %s)' "${REMOTE}" "${BRANCH}" \
+        "$(store_git rev-parse --short HEAD)" "${pulled}" "${ahead}"
+      return 0
+    fi
+
+    if [[ "${attempt}" -eq 1 ]]; then
+      say 'the push failed; trying once more in case another machine pushed first'
+    fi
+  done
+
+  say 'could not push %s commit(s) to %s; they are safe in %s' \
+    "${ahead}" "${REMOTE}" "${STORE}"
+  return "${SYNC_REMOTE}"
+}
+
+# Stores the token on stdin between two syncs, under the lock the caller holds,
+# so the hourly job cannot rebase during the insert.
+function store_gkeep_token() {
+  local rc
+
+  sync_store </dev/null
+  rc=$?
+  if [[ "${rc}" -eq "${SYNC_UNSAFE}" ]]; then
+    say 'the token was not stored'
+    return 1
+  elif [[ "${rc}" -ne 0 ]]; then
+    say 'storing the token on this machine anyway'
+  fi
+
+  pass insert -m -f "${GKEEP_ENTRY}" 9>&-
+  rc=$?
+  if [[ "${rc}" -ne 0 ]]; then
+    say 'pass insert failed (exit %s); the token was not stored' "${rc}"
+    return 1
+  fi
+
+  sync_store </dev/null
+  rc=$?
+  if [[ "${rc}" -eq "${SYNC_UNSAFE}" ]]; then
+    say 'the token was stored, but the store needs attention (see above)'
+    return 1
+  elif [[ "${rc}" -ne 0 ]]; then
+    say 'the token is stored on this machine only; the hourly pass-git-sync job retries'
+  fi
+  return 0
+}
+
+function main() {
+  local store_token=0
+
+  while [[ "$#" -gt 0 ]]; do
+    case "$1" in
     -h | --help)
-      echo "${DOC}"
+      usage
       exit 0
       ;;
-    -v | --verbose)
-      VERBOSE=$((VERBOSE + 1))
+    -v | -vv | --verbose)
+      PS4='+ $LINENO: '
+      set -x
       ;;
-    --)
-      shift
-      break
+    --store-gkeep-token) store_token=1 ;;
+    *)
+      say 'unknown argument: %s' "$1"
+      say "run 'pass_git_sync --help' for usage"
+      exit 2
       ;;
     esac
     shift
   done
 
-  if [[ "${VERBOSE}" -gt 1 ]]; then
-    PS4='$LINENO: '
-    set -x
-  fi
+  # As `pass` does: never let a caller's Git environment pick another repo.
+  unset GIT_DIR GIT_WORK_TREE GIT_NAMESPACE GIT_INDEX_FILE GIT_INDEX_VERSION \
+    GIT_OBJECT_DIRECTORY GIT_COMMON_DIR
+  export GIT_CEILING_DIRECTORIES="${STORE}/.."
+  # Fail fast instead of prompting or hanging.
+  export GIT_TERMINAL_PROMPT=0
+  export GIT_SSH_COMMAND="ssh -o BatchMode=yes -o ConnectTimeout=15 -o ServerAliveInterval=10 -o ServerAliveCountMax=3"
 
-  readonly DOC
-  readonly VERBOSE
+  acquire_lock || exit 1
+
+  trap abort_own_rebase EXIT
+  trap 'exit 129' HUP
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
+
+  if [[ "${store_token}" -eq 1 ]]; then
+    store_gkeep_token || exit 1
+  else
+    sync_store </dev/null || exit 1
+  fi
 }
 
-if [[ "${SCRIPTNAME}" == "$(basename "${BASH_SOURCE[0]}")" ]]; then
-  run "$@"
-fi
+main "$@"

@@ -72,6 +72,12 @@ cron:
   #   command:     one line, run by cronrun under bash; use $HOME, never
   #                /home/, /Users/, or /run/user/ paths
   jobs:
+    # every machine
+    - name: pass-git-sync
+      machines: [all]
+      schedule: "0 * * * *"
+      description: Sync password-store with upstream every hour (pull then push)
+      command: pass_git_sync
     # athena
     - name: bob-nightly
       machines: [athena]
@@ -87,11 +93,6 @@ cron:
         Hand Google Keep notes tagged for an agent to SASE; does nothing until
         gkeep.sync is on in ~/.config/bob/config.yml
       command: bob gkeep sync -q
-    - name: pass-git-sync
-      machines: [athena]
-      schedule: "0 * * * *"
-      description: Sync password-store with upstream every hour (pull then push)
-      command: pass_git_sync
     - name: tman
       machines: [athena]
       schedule: "0 4 * * *"
