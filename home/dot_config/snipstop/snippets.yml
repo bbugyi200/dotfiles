@@ -21,6 +21,7 @@ snippets:
   al: "agent lane"
   amac: "on another machine"
   amp: "agent metadata panel"
+  apc: "As a part of this change, $1"
   artt: "the \"$1\" sub-tab of the \"Artifacts\" tab"
   as: "agent session"
   atr: "agent tribe"
