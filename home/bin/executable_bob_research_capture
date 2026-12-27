@@ -36,7 +36,18 @@ NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")
 MONTH_DIR_RE = re.compile(r"^20\d{4}$")
 EXPECTED_SCHEMA_VERSION = 1
 AGENT_RE = re.compile(r"^(?=.*[A-Za-z])[A-Za-z0-9][A-Za-z0-9._@+-]*\Z")
-SWARM_BEAD_RE = re.compile(r"^research\.(.+?)\.[a-z]+(?:\.f\d+)?$")
+# A swarm member that worked for a bead: ``<bead>.<role>``, or the older
+# ``research.<bead>.<role>``. Without the prefix the roles are spelled out, because
+# ``<epic>.land`` is a phase of an epic, and the rest must look like a bead ID,
+# because an auto-named swarm such as ``km`` can share its name with another
+# machine's agent.
+SWARM_ROLES = "cdx|cld|grk|mus|gem|final|image|linker|audio|plan"
+SWARM_BEAD_RE = re.compile(
+    r"^(?:research\.(?P<old>.+?)\.[a-z]+"
+    rf"|(?P<bead>[A-Za-z][A-Za-z0-9_-]*-[0-9a-z]+(?:\.\d+)*)\.(?:{SWARM_ROLES}))"
+    r"(?:\.f\d+)?$"
+)
+LINKER_RE = re.compile(r"^(?P<clan>.+)\.linker$")
 TASK_LINK_RE = re.compile(r"^\[\[[^\[\]|#^]+#\^[A-Za-z0-9-]+\]\]\Z")
 
 
@@ -90,13 +101,13 @@ def agent_note_stems(agent: str) -> list[str]:
     """The names *agent*'s note may have, best first.
 
     An agent note is named after the agent, or after the family (``dev-1v`` for
-    ``dev-1v--1``) or the bead (``research.<bead>.<role>``) it worked for.
+    ``dev-1v--1``) or the bead (``<bead>.<role>``) it worked for.
     """
     family = agent.split("--", 1)[0]
     names = [agent, family]
     swarm = SWARM_BEAD_RE.fullmatch(family)
     if swarm:
-        names.append(swarm.group(1))
+        names.append(swarm["old"] or swarm["bead"])
     stems = [re.sub(r"[^A-Za-z0-9_.]+", "-", name).strip("-") for name in names]
     return [stem for stem in dict.fromkeys(stems) if stem]
 
@@ -167,9 +178,9 @@ def create_with_metadata(
         siblings = [target_path.with_name(target_path.stem + "__final.md")]
         if stable is not None:
             siblings.append(target_path.with_name(stable + "__final.md"))
-        match = re.fullmatch(r"research\.([^.]+)\.linker", agent)
+        match = LINKER_RE.fullmatch(agent)
         if match and any(sibling.is_file() for sibling in siblings):
-            lead = f"research.{match.group(1)}.final"
+            lead = f"{match['clan']}.final"
             try:
                 result = subprocess.run(
                     ["sase", "agent", "url", lead, "--cwd", str(target_path.parent)],

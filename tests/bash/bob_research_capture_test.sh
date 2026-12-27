@@ -596,7 +596,11 @@ function test_report_is_linked_to_the_task_of_its_agent() {
     "research.bob-cli-188.final|bob-cli-188|research.bob-cli-188.final bob-cli-188" \
     "research.bob-cli-188.gem.f1|bob-cli-188|research.bob-cli-188.gem.f1 bob-cli-188" \
     "research.bob-cli-15m.1.final|bob-cli-15m.1|research.bob-cli-15m.1.final bob-cli-15m.1" \
-    "research.bob-cli-188.final--2|bob-cli-188|research.bob-cli-188.final-2 research.bob-cli-188.final bob-cli-188"
+    "research.bob-cli-188.final--2|bob-cli-188|research.bob-cli-188.final-2 research.bob-cli-188.final bob-cli-188" \
+    "bob-cli-188.final|bob-cli-188|bob-cli-188.final bob-cli-188" \
+    "bob-cli-188.gem.f1|bob-cli-188|bob-cli-188.gem.f1 bob-cli-188" \
+    "bob-cli-15m.1.final|bob-cli-15m.1|bob-cli-15m.1.final bob-cli-15m.1" \
+    "bob-cli-188.plan--2|bob-cli-188|bob-cli-188.plan-2 bob-cli-188.plan bob-cli-188"
   do
     IFS='|' read -r agent stem lookups <<<"$spec"
     : >"$CALLS_FILE"
@@ -612,16 +616,57 @@ function test_report_is_linked_to_the_task_of_its_agent() {
   done
 }
 
+# Only a swarm role is cut off a name without the prefix, and only when a bead ID is
+# left. A note named after the rest can belong to another agent.
+function test_other_names_never_look_up_the_note_of_their_first_part() {
+  local r spec agent parent lookups
+  r="$(write_report "not_a_swarm-ad048d84997e.md")"
+  # agent | the note that must stay unread | the notes looked up
+  for spec in \
+    "km.final|km|km.final" \
+    "km.linker|km|km.linker" \
+    "bob-cli-15m.1.land|bob-cli-15m.1|bob-cli-15m.1.land" \
+    "bob-cli-15m.1.2|bob-cli-15m.1|bob-cli-15m.1.2" \
+    "bob-cli-188.fixer|bob-cli-188|bob-cli-188.fixer"
+  do
+    IFS='|' read -r agent parent lookups <<<"$spec"
+    : >"$CALLS_FILE"
+    rm -f "$FIXTURES_DIR"/agent__*.json
+    write_agent_note "$parent" '"[[sase_bob#^link-ref-agent-tasks]]"'
+    HOOK_PROJECT="proj" HOOK_AGENT="$agent" run_capture "$r" >/dev/null 2>&1
+    assert_same "0" "$?"
+    assert_same "1" "$(create_call_count)"
+    assert_same "MISSING" "$(create_option "-R")"
+    assert_same "$lookups" "$(looked_up)"
+  done
+}
+
 function test_linker_report_is_linked_to_the_task_of_its_swarm() {
-  local r
+  local r spec clan stem lookups
   r="$(write_report "linked_swarm-ad048d84997e.md")"
   printf '# Final\n' >"$(dirname "$r")/linked_swarm__final.md"
-  write_agent_note "bob-cli-188" '"[[sase_bob#^link-ref-agent-tasks]]"'
-  SASE_STDOUT="https://sase.example/lead" HOOK_PROJECT="proj" HOOK_AGENT="research.bob-cli-188.linker" run_capture "$r" >/dev/null 2>&1
-  assert_same "0" "$?"
-  assert_same "research.bob-cli-188.final" "$(create_option "-g")"
-  assert_same "[[sase_bob#^link-ref-agent-tasks]]" "$(create_option "-R")"
-  assert_same "research.bob-cli-188.linker bob-cli-188" "$(looked_up)"
+  # clan | the note that has the task
+  for spec in \
+    "research.bob-cli-188|bob-cli-188" \
+    "bob-cli-188|bob-cli-188" \
+    "bob-cli-15m.1|bob-cli-15m.1" \
+    "km|km.linker"
+  do
+    IFS='|' read -r clan stem <<<"$spec"
+    : >"$CALLS_FILE"
+    : >"$SASE_CALLS_FILE"
+    rm -f "$FIXTURES_DIR"/agent__*.json
+    write_agent_note "$stem" '"[[sase_bob#^link-ref-agent-tasks]]"'
+    SASE_STDOUT="https://sase.example/lead" HOOK_PROJECT="proj" HOOK_AGENT="${clan}.linker" run_capture "$r" >/dev/null 2>&1
+    assert_same "0" "$?"
+    assert_same "1" "$(sase_call_count)"
+    assert_same "${clan}.final" "$(create_option "-g")"
+    assert_same "https://sase.example/lead" "$(create_option "-u")"
+    assert_same "[[sase_bob#^link-ref-agent-tasks]]" "$(create_option "-R")"
+    lookups="${clan}.linker"
+    if [[ "$stem" != "$lookups" ]]; then lookups+=" ${stem}"; fi
+    assert_same "$lookups" "$(looked_up)"
+  done
 }
 
 function test_report_without_a_task_is_captured_once_without_a_link() {
