@@ -109,8 +109,8 @@ strand inherits no `type:` of its own and never inlines into `AGENTS.md`.
 - Type: `reference`
 - Parent: `AGENTS.md`
 - Description: Bob vault note conventions, git sync, and recovery runbooks.
-- Lines: 36
-- Approx. tokens: 489
+- Lines: 39
+- Approx. tokens: 544
 
 ### `sase/memory/tailnet.md`
 
@@ -127,8 +127,8 @@ strand inherits no `type:` of its own and never inlines into `AGENTS.md`.
 - Core notes: 1
 - Reference notes: 3
 - Web descriptor notes: 0
-- Total lines: 189
-- Total approx. tokens: 2549
+- Total lines: 192
+- Total approx. tokens: 2604
 
 ## Commands
 
