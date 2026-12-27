@@ -191,12 +191,6 @@ axe:
     # Sends this machine's notifications through its own bot. The routine itself is
     # in the shared sase.yml with this job off.
     telegram:
-      env:
-        # Mirrored in `service.procs.telegram_receiver.env` in this file; keep the
-        # two in sync (the service host does not inherit routine env). The token is
-        # in neither: it is this machine's own secret.
-        SASE_TELEGRAM_BOT_USERNAME: sase_athena2_bot
-        SASE_TELEGRAM_BOT_CHAT_ID: "8990449281"
       jobs:
         tg_outbound:
           enabled: true
@@ -212,18 +206,13 @@ dispatch:
 # Host-owned service procs for this machine. Core/plugin defaults keep gateway
 # and plugin procs off. Telegram allows one getUpdates consumer per bot, so
 # telegram_receiver may run on several machines only because each has its own bot.
+# `telegram.group` in the shared sase.yml names each one.
 service:
   procs:
     gateway:
       enabled: true
     telegram_receiver:
       enabled: true
-      # The service host does not inherit AXE routine `env:`, so the receiver
-      # needs its own copy of the bot identity. Keep in sync with
-      # `axe.routines.telegram.env` above in this file.
-      env:
-        SASE_TELEGRAM_BOT_USERNAME: sase_athena2_bot
-        SASE_TELEGRAM_BOT_CHAT_ID: "8990449281"
 
 # Bob #agent dispatch (sase-bob): athena is bob's agents.writer, the default
 # machine, so it runs every task that names no machine. Settings shared with

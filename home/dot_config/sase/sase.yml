@@ -97,9 +97,9 @@ ace:
 axe:
   routines:
     # Telegram outbound, shared by every machine with its own bot. The job is off here;
-    # a machine turns it on in its own file, next to its bot's `env` and its
-    # telegram_receiver proc. Telegram allows one getUpdates consumer per bot, so no
-    # two machines may use the same bot.
+    # a machine turns it on in its own file, together with its telegram_receiver proc.
+    # `telegram.group` below names the bots. Telegram allows one getUpdates consumer per
+    # bot, so no two machines may use the same bot.
     telegram:
       description: |-
         Fast lane that delivers unread SASE notifications to Telegram within seconds of a store change
@@ -110,7 +110,7 @@ axe:
         Inbound Telegram long-polling is the `telegram_receiver` service proc, not a job in this lane. Broader
         notification maintenance belongs elsewhere so bot network calls do not delay unrelated work.
 
-        Each machine's own file supplies its bot username and chat id through the routine's `env`.
+        The chat and each machine's bot come from `telegram.group`.
       interval: 5
       jobs:
         tg_outbound:
@@ -135,6 +135,20 @@ axe:
             Runs on the first five-second tick after the notification store changes, and at least once a minute, so approval
             requests and completion notices stay visible without a daemon or a spawn every tick. Delivery state and
             rate-limit checks stay in the Telegram plugin, so repeated runs do not resend handled notifications.
+
+# The SASE group in Telegram: one bot per machine, and `@<machine>` picks who acts. It
+# is here because every machine in the group must have the same list. A machine that is
+# not listed stays out of the group. Each bot's token is its machine's own secret, in
+# ~/.sase/telegram_bot_token. After a change, restart the scheduler and telegram_receiver
+# on every listed machine.
+telegram:
+  group:
+    chat_id: "-1005628588311"
+    owner_id: "8990449281" # the only account whose messages count
+    default: athena
+    machines:
+      athena: { bot: sase_athena2_bot }
+      apollo: { bot: sase_apollo_bot }
 
 llm_provider:
   default_effort: xhigh
