@@ -13,10 +13,10 @@ ace:
 memory:
   h1_title: "kellys_mbp - Kelly's MacBook Pro"
 
-# One agent at a time: memory is this Mac's limit (8 GB, already swapping), not speed.
-# Further tasks wait their turn. A limit saved in the TUI (Ctrl+R in Launch Control)
-# wins over this until it is cleared there.
-max_running_agents: 1
+# Two agents at a time; further tasks wait their turn. Memory is this Mac's limit (8 GB,
+# already swapping), not speed, so go back to 1 if it gets slow. A limit saved in the TUI
+# (Ctrl+R in Launch Control) wins over this until it is cleared there.
+max_running_agents: 2
 
 # The gateway answers this machine's gates from Obsidian. Do not enable
 # telegram_receiver here: Telegram allows one getUpdates consumer per bot, and the
@@ -43,9 +43,8 @@ axe:
         dispatch_lane:
           enabled: true
 
-# Bob #agent dispatch (sase-bob): the Mac runs only tasks that name it, and asks before
-# each launch, because feature_flags.approved_launch is not set here. Settings shared
-# with athena and apollo live in sase.yml.
+# Bob #agent dispatch (sase-bob): the Mac runs only tasks that name it, with the same
+# authority as athena and apollo. Settings shared with them live in sase.yml.
 bob_sase:
   # Also read when you arm a task in Obsidian on the Mac, even one athena will run. The
   # same goes for modes.research, which sase.yml keeps on.
@@ -55,3 +54,9 @@ bob_sase:
   # Edits to a task reach its bead and the agent at work on it.
   live_updates:
     enabled: true
+
+# Launch tagged tasks without asking. The flag alone changes nothing: run
+# `sase bob dispatch handoff --apply` on the Mac once, and check that it answers
+# `authority: approved`.
+feature_flags:
+  approved_launch: true
