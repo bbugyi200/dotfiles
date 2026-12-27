@@ -75,6 +75,9 @@ once in the `options` list.
   and `gate_chip_color` (the colour key is omitted when there is no colour). Do not
   write those keys through `presentation.action_data`. Every gate whose subject is a
   typed task bead already declares this chip from the presentation frozen at creation.
+- Set `presentation.copy` when the reviewer must paste exact values somewhere else, such
+  as a command to run in a terminal on another machine. See
+  [Declare Values To Copy](#declare-values-to-copy).
 
 `presentation.title`, `presentation.icon`, and at least one non-blank
 `presentation.notes` line are **required** for every custom gate — creation fails with
@@ -113,6 +116,34 @@ probe, or anything else that helps them decide before committing to an option. G
 one a stable `id`, `kind: "run_command"`, a `label`, and a `command`; its stdout must be
 one JSON value, and the reviewer sees its `summary` (a one-line toast) and `body`
 (rendered per the declared `display`).
+
+## Declare Values To Copy
+
+When the reviewer has to paste something by hand, put the exact value in
+`presentation.copy`. The notes explain the step; the snippet is what lands on the
+clipboard:
+
+```json
+{
+  "presentation": {
+    "notes": ["1. In a terminal on the Mac, run `claude auth status`."],
+    "copy": [{ "label": "Check sign-in", "text": "claude auth status" }]
+  }
+}
+```
+
+- List the values in the order the reviewer will paste them. The copy panel starts on
+  the first one not copied yet.
+- An item is a string, or an object with `text` and an optional `label`. A gate takes at
+  most 20 unique items of at most 4 KiB each, with labels of at most 48 characters.
+  Write `text` exactly as it should be pasted, with no backticks or prompt characters.
+- If SASE can run the command itself, offer an action under `operations` instead of a
+  snippet, so the reviewer does not have to leave the gate.
+- Never include a password, token, or other secret. Snippets are stored in the gate
+  bundle as plain text and shown on screen.
+- `y` opens the copy panel, so it is not available as an action `key`: an action that
+  asks for `y` is given another key.
+- Only `custom` gates take this field. A question has its own `copy` field.
 
 ## Author The Request
 
