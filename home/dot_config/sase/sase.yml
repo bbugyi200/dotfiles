@@ -24,8 +24,10 @@ artifact_refs:
 bob_sase:
   # Bob note stems whose subtree may never route to a public project, even
   # on a machine whose overlay sets allow_public. Keeps life-area tasks in
-  # their private projects across route changes.
-  private_sources: [body, cash, job, love]
+  # their private projects across route changes. gtd_daily is listed because its
+  # agents read the daily notes. Its parent gtd is left out: listing gtd would also
+  # block GTD tasks meant for a public project.
+  private_sources: [body, cash, gtd_daily, job, love]
   # Bob note stem -> SASE project, for notes whose parent chain routes elsewhere.
   routes:
     sase_actstat: actstat # parent [[sase]] would route actstat tasks to sase
