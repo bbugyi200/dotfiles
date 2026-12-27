@@ -21,6 +21,19 @@ service:
         SASE_TELEGRAM_BOT_USERNAME: sase_apollo_bot
         SASE_TELEGRAM_BOT_CHAT_ID: "8990449281"
 
+# The SASE group in Telegram: one bot per machine, and `@<machine>` picks who acts.
+# Apollo tries it first. This section moves to the shared sase.yml when athena
+# joins, because every machine in the group must have the same list. While it is
+# here, apollo talks to the group instead of the chat ID in the two `env` maps.
+telegram:
+  group:
+    chat_id: "-1005628588311"
+    owner_id: "8990449281" # the only account whose messages count
+    default: athena
+    machines:
+      athena: { bot: sase_athena2_bot }
+      apollo: { bot: sase_apollo_bot }
+
 # 20 GiB on-demand clone floor (sase-21s.7, apollo_floor=gib20). Matches the
 # sweeper pressure line so admitted writes never start in the warning band.
 # 10 GiB Git mirror cache cap (sase-21s.8, mirror_limits=cap_ttl). Matched
