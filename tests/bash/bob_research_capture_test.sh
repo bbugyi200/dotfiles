@@ -16,10 +16,12 @@ function set_up() {
   CALLS_FILE="${TEST_TMP}/bob-create-calls.jsonl"
   SHOW_LOG="${TEST_TMP}/bob-show-queries.log"
   SASE_CALLS_FILE="${TEST_TMP}/sase-calls.jsonl"
+  AGENTS_LOG="${TEST_TMP}/bob-agents-stems.log"
   mkdir -p "${FAKE_BIN}" "${REPORTS_DIR}" "${FIXTURES_DIR}"
   : >"${CALLS_FILE}"
   : >"${SHOW_LOG}"
   : >"${SASE_CALLS_FILE}"
+  : >"${AGENTS_LOG}"
   write_fake_bob
   write_fake_sase
 }
@@ -33,6 +35,7 @@ function write_fake_bob() {
 #!/bin/bash
 CALLS_FILE="${CALLS_FILE:?}"
 SHOW_LOG="${SHOW_LOG:-/dev/null}"
+AGENTS_LOG="${AGENTS_LOG:-/dev/null}"
 FIXTURES_DIR="${BOB_SHOW_FIXTURES:-}"
 if [[ "$1" == "ref" && "$2" == "show" ]]; then
   query="$3"
@@ -52,13 +55,22 @@ elif [[ "$1" == "ref" && "$2" == "create" && "$3" == "--help" ]]; then
   if [[ -n "${BOB_HELP_TEXT:-}" ]]; then
     printf '%s\n' "${BOB_HELP_TEXT}"
   else
-    printf 'Create a Highlights-ready PDF\n  -g, --agent <NAME>\n  -u, --agent-url <URL>\n'
+    printf 'Create a Highlights-ready PDF\n  -g, --agent <NAME>\n  -R, --relate-to <TASK>\n  -u, --agent-url <URL>\n'
   fi
   exit "${BOB_HELP_EXIT:-0}"
 elif [[ "$1" == "ref" && "$2" == "create" ]]; then
   shift 2
   python3 -c 'import json,os,sys; open(os.environ["CALLS_FILE"],"a").write(json.dumps(sys.argv[1:])+"\n")' "$@"
   exit "${BOB_CREATE_EXIT:-0}"
+elif [[ "$1" == "agents" && "$2" == "show" && "$3" == "-a" && "$5" == "-f" && "$6" == "json" && $# == 6 ]]; then
+  printf '%s\n' "$4" >>"$AGENTS_LOG"
+  fixture="${FIXTURES_DIR}/agent__$4.json"
+  if [[ -n "${BOB_AGENTS_SLEEP:-}" ]]; then
+    sleep "${BOB_AGENTS_SLEEP}"
+  fi
+  if [[ -f "$fixture" ]]; then cat "$fixture"; exit "${BOB_AGENTS_EXIT:-0}"; fi
+  printf '{"error":{"code":"agent_note_missing","message":"no agent note named `%s`"},"ok":false,"schema_version":1}\n' "$4"
+  exit 2
 else
   echo "unexpected bob invocation: $*" >&2
   exit 2
@@ -100,6 +112,7 @@ function run_capture() {
     CALLS_FILE="${CALLS_FILE}" \
     SHOW_LOG="${SHOW_LOG}" \
     SASE_CALLS_FILE="${SASE_CALLS_FILE}" \
+    AGENTS_LOG="${AGENTS_LOG}" \
     SASE_FILE_HOOK_PROJECT="${HOOK_PROJECT-test-project}" \
     SASE_FILE_HOOK_AGENT="${HOOK_AGENT-}" \
     SASE_FILE_HOOK_AGENT_URL="${HOOK_AGENT_URL-}" \
@@ -190,6 +203,22 @@ env = {
 }
 open(os.environ["OUT"], "w").write(json.dumps(env))
 PY
+}
+
+function create_option() {
+  last_create_json | python3 -c 'import json,sys; a=json.load(sys.stdin); f=sys.argv[1]; print(a[a.index(f)+1] if a.count(f) == 1 else "MISSING")' "$1"
+}
+
+# The agent notes that were looked up since the last call, on one line.
+function looked_up() {
+  paste -sd' ' "${AGENTS_LOG}"
+  : >"${AGENTS_LOG}"
+}
+
+function write_agent_note() {
+  local stem="$1"
+  local task_json="$2"
+  printf '{"ok":true,"schema_version":1,"agent_note":{"stem":"%s","state":"accepted","task":%s}}\n' "$stem" "$task_json" >"$FIXTURES_DIR/agent__${stem}.json"
 }
 
 function write_show_error() {
@@ -553,6 +582,145 @@ function test_create_failure_with_attribution_runs_once_and_propagates_exit() {
   assert_same "1" "$(create_call_count)"
   create_has_flag "-g"; assert_same "0" "$?"
   create_has_flag "-u"; assert_same "0" "$?"
+}
+
+function test_report_is_linked_to_the_task_of_its_agent() {
+  local r err spec agent stem lookups
+  err="${TEST_TMP}/task.err"
+  r="$(write_report "asked-ad048d84997e.md")"
+  # agent | the note that has the task | the notes looked up
+  for spec in \
+    "bob-cli-188|bob-cli-188|bob-cli-188" \
+    "1mz--code|1mz-code|1mz-code" \
+    "dev-1v--1|dev-1v|dev-1v-1 dev-1v" \
+    "research.bob-cli-188.final|bob-cli-188|research.bob-cli-188.final bob-cli-188" \
+    "research.bob-cli-188.gem.f1|bob-cli-188|research.bob-cli-188.gem.f1 bob-cli-188" \
+    "research.bob-cli-15m.1.final|bob-cli-15m.1|research.bob-cli-15m.1.final bob-cli-15m.1" \
+    "research.bob-cli-188.final--2|bob-cli-188|research.bob-cli-188.final-2 research.bob-cli-188.final bob-cli-188"
+  do
+    IFS='|' read -r agent stem lookups <<<"$spec"
+    : >"$CALLS_FILE"
+    rm -f "$FIXTURES_DIR"/agent__*.json
+    write_agent_note "$stem" '"[[sase_bob#^link-ref-agent-tasks]]"'
+    HOOK_PROJECT="proj" HOOK_AGENT="$agent" run_capture "$r" >/dev/null 2>"$err"
+    assert_same "0" "$?"
+    assert_same "1" "$(create_call_count)"
+    assert_same "[[sase_bob#^link-ref-agent-tasks]]" "$(create_option "-R")"
+    assert_same "$agent" "$(create_option "-g")"
+    assert_same "$lookups" "$(looked_up)"
+    assert_same "bob-research-capture: task=[[sase_bob#^link-ref-agent-tasks]] agent-note=${stem}" "$(grep "task=" "$err")"
+  done
+}
+
+function test_linker_report_is_linked_to_the_task_of_its_swarm() {
+  local r
+  r="$(write_report "linked_swarm-ad048d84997e.md")"
+  printf '# Final\n' >"$(dirname "$r")/linked_swarm__final.md"
+  write_agent_note "bob-cli-188" '"[[sase_bob#^link-ref-agent-tasks]]"'
+  SASE_STDOUT="https://sase.example/lead" HOOK_PROJECT="proj" HOOK_AGENT="research.bob-cli-188.linker" run_capture "$r" >/dev/null 2>&1
+  assert_same "0" "$?"
+  assert_same "research.bob-cli-188.final" "$(create_option "-g")"
+  assert_same "[[sase_bob#^link-ref-agent-tasks]]" "$(create_option "-R")"
+  assert_same "research.bob-cli-188.linker bob-cli-188" "$(looked_up)"
+}
+
+function test_report_without_a_task_is_captured_once_without_a_link() {
+  local r err spec body reason
+  err="${TEST_TMP}/task.err"
+  r="$(write_report "unasked-ad048d84997e.md")"
+  # what `bob agents show` prints | why there is no task
+  for spec in \
+    "|no agent note" \
+    'not json|bob agents show failed' \
+    '[]|bob agents show failed' \
+    '{"ok":true,"schema_version":2,"agent_note":{"task":"[[a#^b]]"}}|bob agents show failed' \
+    '{"ok":false,"schema_version":1,"error":{"code":"agent_note_damaged"}}|bob agents show failed' \
+    '{"ok":true,"schema_version":1,"agent_note":{"task":null}}|agent note solo.1 names no task' \
+    '{"ok":true,"schema_version":1,"agent_note":{}}|agent note solo.1 names no task' \
+    '{"ok":true,"schema_version":1,"agent_note":{"task":"sase_bob"}}|agent note solo.1 names no task' \
+    '{"ok":true,"schema_version":1,"agent_note":{"task":"[[a#^b]]\\n"}}|agent note solo.1 names no task' \
+    '{"ok":true,"schema_version":1,"agent_note":{"task":["[[a#^b]]"]}}|agent note solo.1 names no task'
+  do
+    body="${spec%|*}"
+    reason="${spec##*|}"
+    : >"$CALLS_FILE"
+    rm -f "$FIXTURES_DIR"/agent__*.json
+    if [[ -n "$body" ]]; then printf '%s\n' "$body" >"$FIXTURES_DIR/agent__solo.1.json"; fi
+    HOOK_PROJECT="proj" HOOK_AGENT="solo.1" run_capture "$r" >/dev/null 2>"$err"
+    assert_same "0" "$?"
+    assert_same "1" "$(create_call_count)"
+    assert_same "MISSING" "$(create_option "-R")"
+    assert_same "solo.1" "$(create_option "-g")"
+    assert_same "solo.1" "$(looked_up)"
+    assert_same "bob-research-capture: task=none (${reason})" "$(grep "task=" "$err")"
+  done
+
+  # A failing or hanging lookup
+  write_agent_note "solo.1" '"[[a#^b]]"'
+  : >"$CALLS_FILE"
+  BOB_AGENTS_EXIT=2 HOOK_PROJECT="proj" HOOK_AGENT="solo.1" run_capture "$r" >/dev/null 2>"$err"
+  assert_same "0" "$?"
+  assert_same "1" "$(create_call_count)"
+  assert_same "MISSING" "$(create_option "-R")"
+  : >"$CALLS_FILE"
+  BOB_AGENTS_SLEEP=4 HOOK_PROJECT="proj" HOOK_AGENT="solo.1" run_capture "$r" >/dev/null 2>"$err"
+  assert_same "0" "$?"
+  assert_same "1" "$(create_call_count)"
+  assert_same "MISSING" "$(create_option "-R")"
+  assert_contains "task=none (bob agents show timed out)" "$(cat "$err")"
+
+  # No agent, or none that bob would take
+  : >"${AGENTS_LOG}"
+  for agent in "" $'research\x7f.9n'; do
+    : >"$CALLS_FILE"
+    HOOK_PROJECT="proj" HOOK_AGENT="$agent" run_capture "$r" >/dev/null 2>&1
+    assert_same "0" "$?"
+    assert_same "1" "$(create_call_count)"
+    assert_same "MISSING" "$(create_option "-R")"
+    assert_same "" "$(looked_up)"
+  done
+}
+
+function test_only_a_capture_that_adds_a_task_looks_one_up() {
+  local r
+  r="$(write_report "modes-ad048d84997e.md")"
+  write_agent_note "solo.1" '"[[sase_bob#^ask]]"'
+  write_show_row "modes" "ref/chat/modes.md" "read" "ok" "2" "0" "__NONE__" "[]"
+  HOOK_PROJECT="proj" HOOK_AGENT="solo.1" run_capture "$r" >/dev/null 2>&1
+  assert_same "0" "$?"
+  assert_same "[[sase_bob#^ask]]" "$(create_option "-R")"
+  assert_same "solo.1" "$(looked_up)"
+
+  : >"$CALLS_FILE"
+  write_show_row "modes" "ref/chat/modes.md" "ready" "ok" "0" "0" "__NONE__" "[]"
+  HOOK_PROJECT="proj" HOOK_AGENT="solo.1" run_capture "$r" >/dev/null 2>&1
+  assert_same "0" "$?"
+  last_create_json | python3 -c 'import json,sys; a=json.load(sys.stdin); assert "-f=overwrite" in a, a'
+  assert_same "0" "$?"
+  assert_same "MISSING" "$(create_option "-R")"
+  assert_same "solo.1" "$(create_option "-g")"
+  assert_same "" "$(looked_up)"
+}
+
+function test_bob_without_relate_to_looks_no_task_up() {
+  local r
+  r="$(write_report "older-ad048d84997e.md")"
+  write_agent_note "solo.1" '"[[sase_bob#^ask]]"'
+  BOB_HELP_TEXT=$'  -g, --agent <NAME>\n  -u, --agent-url <URL>\n  --relate-to-path' HOOK_PROJECT="proj" HOOK_AGENT="solo.1" run_capture "$r" >/dev/null 2>&1
+  assert_same "0" "$?"
+  assert_same "solo.1" "$(create_option "-g")"
+  assert_same "MISSING" "$(create_option "-R")"
+  assert_same "" "$(looked_up)"
+}
+
+function test_create_that_fails_with_a_task_is_not_retried() {
+  local r
+  r="$(write_report "fail_task-ad048d84997e.md")"
+  write_agent_note "solo.1" '"[[sase_bob#^ask]]"'
+  BOB_CREATE_EXIT="4" HOOK_PROJECT="proj" HOOK_AGENT="solo.1" run_capture "$r" >/dev/null 2>&1
+  assert_same "4" "$?"
+  assert_same "1" "$(create_call_count)"
+  assert_same "[[sase_bob#^ask]]" "$(create_option "-R")"
 }
 
 function test_missing_project_makes_no_writes() {

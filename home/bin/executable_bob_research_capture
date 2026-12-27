@@ -8,6 +8,10 @@ or ``-f=overwrite``. Uses only the standard library, argv arrays, and the
 JSON interface. Never parses human hint prose and never shell-evaluates a
 path, project name, or JSON field.
 
+A report's new reading task is linked to the Bob task that asked for it
+(``bob ref create -R``), looked up through the agent's note. A report without
+such a task is captured all the same, and stderr says which it was.
+
 When the target sits under a research month directory (``YYYYMM``), only
 canonical reports proceed: ``<YYYYMM>/<stem>.md`` or
 ``<YYYYMM>/<name>/<name>.md``. Asset-folder files, nested notes, and other
@@ -32,6 +36,8 @@ NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")
 MONTH_DIR_RE = re.compile(r"^20\d{4}$")
 EXPECTED_SCHEMA_VERSION = 1
 AGENT_RE = re.compile(r"^(?=.*[A-Za-z])[A-Za-z0-9][A-Za-z0-9._@+-]*\Z")
+SWARM_BEAD_RE = re.compile(r"^research\.(.+?)\.[a-z]+(?:\.f\d+)?$")
+TASK_LINK_RE = re.compile(r"^\[\[[^\[\]|#^]+#\^[A-Za-z0-9-]+\]\]\Z")
 
 
 def valid_agent(value: str) -> bool:
@@ -73,20 +79,88 @@ def producer_metadata() -> tuple[str | None, str | None]:
     return name, url if valid_agent_url(url) else None
 
 
-def supports_agent_flags(help_text: str) -> bool:
+def supports_flags(help_text: str, *flags: str) -> bool:
     return all(
-        re.search(pattern, help_text)
-        for pattern in (
-            r"(?<!\S)-g(?=[,\s=]|$)",
-            r"(?<!\S)--agent(?=[,\s=]|$)",
-            r"(?<!\S)-u(?=[,\s=]|$)",
-            r"(?<!\S)--agent-url(?=[,\s=]|$)",
-        )
+        re.search(rf"(?<!\S){re.escape(flag)}(?=[,\s=]|$)", help_text)
+        for flag in flags
     )
 
 
-def create_with_metadata(bob_bin: str, target: str, name: str, project: str, force_args: list[str]) -> int:
+def agent_note_stems(agent: str) -> list[str]:
+    """The names *agent*'s note may have, best first.
+
+    An agent note is named after the agent, or after the family (``dev-1v`` for
+    ``dev-1v--1``) or the bead (``research.<bead>.<role>``) it worked for.
+    """
+    family = agent.split("--", 1)[0]
+    names = [agent, family]
+    swarm = SWARM_BEAD_RE.fullmatch(family)
+    if swarm:
+        names.append(swarm.group(1))
+    stems = [re.sub(r"[^A-Za-z0-9_.]+", "-", name).strip("-") for name in names]
+    return [stem for stem in dict.fromkeys(stems) if stem]
+
+
+def read_agent_note(bob_bin: str, stem: str) -> tuple[dict | None, str]:
+    """Return *stem*'s agent note, or None and why there is none."""
+    try:
+        result = subprocess.run(
+            [bob_bin, "agents", "show", "-a", stem, "-f", "json"],
+            capture_output=True,
+            text=True,
+            timeout=3,
+            check=False,
+        )
+        payload = json.loads(result.stdout)
+    except subprocess.TimeoutExpired:
+        return None, "bob agents show timed out"
+    except (OSError, ValueError):
+        return None, "bob agents show failed"
+    if not isinstance(payload, dict) or payload.get("schema_version") != EXPECTED_SCHEMA_VERSION:
+        return None, "bob agents show failed"
+    note = payload.get("agent_note")
+    if result.returncode == 0 and payload.get("ok") is True and isinstance(note, dict):
+        return note, ""
+    error = payload.get("error")
+    if isinstance(error, dict) and error.get("code") == "agent_note_missing":
+        return None, "no agent note"
+    return None, "bob agents show failed"
+
+
+def task_of_agent(bob_bin: str, agent: str) -> str | None:
+    """The Bob task that *agent* works for, as ``[[note#^block-id]]``.
+
+    Says on stderr what it found. No failure here holds the report back.
+    """
+    reason = "no agent note"
+    for stem in agent_note_stems(agent):
+        note, problem = read_agent_note(bob_bin, stem)
+        if note is None:
+            if problem != "no agent note":
+                reason = problem
+            continue
+        task = note.get("task")
+        if isinstance(task, str) and TASK_LINK_RE.fullmatch(task):
+            print(f"bob-research-capture: task={task} agent-note={stem}", file=sys.stderr)
+            return task
+        reason = f"agent note {stem} names no task"
+        break
+    print(f"bob-research-capture: task=none ({reason})", file=sys.stderr)
+    return None
+
+
+def create_with_metadata(
+    bob_bin: str, target: str, name: str, project: str, force_args: list[str], *, adds_task: bool
+) -> int:
+    """Run ``bob ref create`` once and return its exit status.
+
+    *adds_task* says that the capture adds a reading task, which an overwrite
+    does not.
+    """
     agent, agent_url = producer_metadata()
+    # The report may be credited to the swarm's lead below. The task that asked
+    # is the one of the agent that wrote the file.
+    author = agent
     if agent:
         target_path = Path(target)
         stable = stable_stem_for(target_path.name)
@@ -126,10 +200,16 @@ def create_with_metadata(bob_bin: str, target: str, name: str, project: str, for
                 check=False,
             )
             help_text = help_result.stdout + help_result.stderr
-            if help_result.returncode == 0 and supports_agent_flags(help_text):
+            if help_result.returncode != 0:
+                help_text = ""
+            if supports_flags(help_text, "-g", "--agent", "-u", "--agent-url"):
                 optional = ["-g", agent]
                 if agent_url:
                     optional += ["-u", agent_url]
+            if adds_task and author and supports_flags(help_text, "-R", "--relate-to"):
+                task = task_of_agent(bob_bin, author)
+                if task:
+                    optional += ["-R", task]
         except (OSError, subprocess.TimeoutExpired):
             pass
     argv = [bob_bin, "ref", "create", target, "--include-id", "-N", name, "-P", project, *optional, *force_args]
@@ -434,7 +514,7 @@ def main(argv: list[str]) -> int:
             f"bob-research-capture: stable={stable} mode={mode} name={name}",
             file=sys.stderr,
         )
-        return create_with_metadata(bob_bin, target, name, project, force_args)
+        return create_with_metadata(bob_bin, target, name, project, force_args, adds_task=True)
 
     family, ferr = collect_family(bob_bin, stable, row)
     if ferr is not None or family is None:
@@ -468,7 +548,9 @@ def main(argv: list[str]) -> int:
         f"bob-research-capture: stable={stable} mode={mode} name={name}",
         file=sys.stderr,
     )
-    return create_with_metadata(bob_bin, target, name, project, force_args)
+    return create_with_metadata(
+        bob_bin, target, name, project, force_args, adds_task=mode == "reread"
+    )
 
 
 if __name__ == "__main__":
