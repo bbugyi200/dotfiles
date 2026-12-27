@@ -93,9 +93,9 @@ stores `a=b=c`. `--json` composes with assignment, `--value`, and `--value-file`
 - `sase artifact create` automatically maintains the SASE-managed `artifacts` list
   (fields `ref`, `label`, `kind`, `path`, optional `source_path` and `bead`); do not
   `sase var set artifacts` yourself; read your own with `sase var get`, another agent's
-  with `sase var get 'research.0k.*.artifacts'` or
-  `sase var get 'research.0k.cld.artifacts[0]["ref"]' --format raw`, or in a later
-  prompt with `{{ agents["research.0k.cld"].artifacts[0].ref }}`.
+  with `sase var get 'sase-25a.*.artifacts'` or
+  `sase var get 'sase-25a.cld.artifacts[0]["ref"]' --format raw`, or in a later prompt
+  with `{{ agents["sase-25a.cld"].artifacts[0].ref }}`.
 - Do not store secrets. Output variables are persisted in `agent_meta.json` and shown in
   sase's TUI and the Telegram completion message.
 

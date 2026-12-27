@@ -1,6 +1,6 @@
 {
-  "deployed_at": "2026-12-27T14:24:44.423287Z",
-  "macro_set_sha256": "ea3030c7a82b97c538af7bffb4e8cdab1c949e938391ad018fdd88919bc387e8",
+  "deployed_at": "2026-12-27T21:04:45.947489Z",
+  "macro_set_sha256": "a8d7b5fda1f7c7b883d91b4240a4294cbba01c6fdbbf2a46a6de1305b9945ec9",
   "managed_files": [
     {
       "home_path": ".gemini/antigravity-cli/skills/bob_claim/SKILL.md",
@@ -189,7 +189,7 @@
       "provider": "agy",
       "skill_name": "sase_spotify",
       "source_path": "dot_gemini/antigravity-cli/skills/sase_spotify/SKILL.md",
-      "state": "retired"
+      "state": "active"
     },
     {
       "home_path": ".gemini/antigravity-cli/skills/sase_sudo/SKILL.md",
@@ -406,7 +406,7 @@
       "provider": "claude",
       "skill_name": "sase_spotify",
       "source_path": "dot_claude/skills/sase_spotify/SKILL.md",
-      "state": "retired"
+      "state": "active"
     },
     {
       "home_path": ".claude/skills/sase_sudo/SKILL.md",
@@ -623,7 +623,7 @@
       "provider": "codex",
       "skill_name": "sase_spotify",
       "source_path": "dot_codex/skills/sase_spotify/SKILL.md",
-      "state": "retired"
+      "state": "active"
     },
     {
       "home_path": ".codex/skills/sase_sudo/SKILL.md",
@@ -938,7 +938,7 @@
       "provider": "grok",
       "skill_name": "sase_spotify",
       "source_path": "dot_grok/skills/sase_spotify/SKILL.md",
-      "state": "retired"
+      "state": "active"
     },
     {
       "home_path": ".grok/skills/sase_sudo/SKILL.md",
@@ -1148,7 +1148,7 @@
       "provider": "muse",
       "skill_name": "sase_spotify",
       "source_path": "dot_config/muse/skills/sase_spotify/SKILL.md",
-      "state": "retired"
+      "state": "active"
     },
     {
       "home_path": ".config/muse/skills/sase_sudo/SKILL.md",
@@ -1358,7 +1358,7 @@
       "provider": "opencode",
       "skill_name": "sase_spotify",
       "source_path": "dot_config/opencode/skills/sase_spotify/SKILL.md",
-      "state": "retired"
+      "state": "active"
     },
     {
       "home_path": ".config/opencode/skills/sase_sudo/SKILL.md",
@@ -1575,7 +1575,7 @@
       "provider": "qwen",
       "skill_name": "sase_spotify",
       "source_path": "dot_qwen/skills/sase_spotify/SKILL.md",
-      "state": "retired"
+      "state": "active"
     },
     {
       "home_path": ".qwen/skills/sase_sudo/SKILL.md",
@@ -1599,5 +1599,5 @@
       "state": "active"
     }
   ],
-  "source_commit": "9819dd69a27679bfa2770f39e7e28afdd6a26024"
+  "source_commit": "9656c6a48e16b62a1c429d4b40632d8549885f78"
 }
