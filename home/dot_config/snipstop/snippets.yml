@@ -127,6 +127,7 @@ snippets:
   tab: "the \"$1\" tab"
   td: "TODO"
   tdd: "TODO: $1"
+  tddf: "#[tdd(Flesh this out!)]"
   tx: "the `#$1` macro"
   uw: "usage window"
   x: "macro"
