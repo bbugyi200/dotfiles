@@ -298,9 +298,15 @@ relations:
     - label: extended by
       dependents: move
   # Linking S with one of these labels to T offers S as a successor when T is
-  # parked (left Pending, off today's plan) or done. Never blocks; S is never
-  # auto-linked. Empty offers nothing.
+  # parked (left Pending, off today's plan) or done. Never blocks S itself; S is
+  # never auto-linked. Empty offers nothing.
   successor_labels:
+    - starts after
+  # Linking S with one of these labels to T holds the agent of a #agent task S
+  # until T lands; S itself is still never Blocked. Needs a sase-bob that reads
+  # version 4 of `bob agents requests`. To turn it off, untag the waiting tasks
+  # first: emptying this list alone starts every one of them.
+  agent_wait_labels:
     - starts after
   # A committed link with one of these labels merges its source into its
   # target. `>` uses the first configured label; an empty list disables
