@@ -18,9 +18,8 @@ memory:
 # (Ctrl+R in Launch Control) wins over this until it is cleared there.
 max_running_agents: 2
 
-# The gateway answers this machine's gates from Obsidian. Do not enable
-# telegram_receiver here: Telegram allows one getUpdates consumer per bot, and the
-# receiver runs on athena only.
+# The gateway answers this machine's gates from Obsidian. telegram_receiver stays off
+# until this Mac has its own bot: Telegram allows one getUpdates consumer per bot.
 service:
   procs:
     gateway:

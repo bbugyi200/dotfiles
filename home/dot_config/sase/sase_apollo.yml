@@ -5,14 +5,21 @@ id:
 memory:
   h1_title: "apollo - Bryan Bugyi's Rendezvous Server"
 
-# Host-owned service procs for this machine. Do not enable telegram_receiver
-# here: Telegram allows one getUpdates consumer per bot, and the receiver runs
-# on athena only. Likewise the telegram outbound routine lives only in
-# sase_athena.yml, so no tg_outbound job runs on apollo.
+# Host-owned service procs for this machine. Telegram allows one getUpdates
+# consumer per bot, so telegram_receiver runs here with apollo's own bot, never
+# with another machine's.
 service:
   procs:
     gateway:
       enabled: true
+    telegram_receiver:
+      enabled: true
+      # The service host does not inherit AXE routine `env:`, so the receiver
+      # needs its own copy of the bot identity. Keep in sync with
+      # `axe.routines.telegram.env` below in this file.
+      env:
+        SASE_TELEGRAM_BOT_USERNAME: sase_apollo_bot
+        SASE_TELEGRAM_BOT_CHAT_ID: "8990449281"
 
 # 20 GiB on-demand clone floor (sase-21s.7, apollo_floor=gib20). Matches the
 # sweeper pressure line so admitted writes never start in the warning band.
@@ -37,6 +44,18 @@ axe:
     bob_dispatch_lane:
       jobs:
         dispatch_lane:
+          enabled: true
+    # Sends this machine's notifications through its own bot. The routine itself is
+    # in the shared sase.yml with this job off.
+    telegram:
+      env:
+        # Mirrored in `service.procs.telegram_receiver.env` in this file; keep the
+        # two in sync (the service host does not inherit routine env). The token is
+        # in neither: it is this machine's own secret.
+        SASE_TELEGRAM_BOT_USERNAME: sase_apollo_bot
+        SASE_TELEGRAM_BOT_CHAT_ID: "8990449281"
+      jobs:
+        tg_outbound:
           enabled: true
 
 # Bob #agent dispatch (sase-bob): apollo runs only tasks that name it, with the

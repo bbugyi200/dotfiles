@@ -188,52 +188,18 @@ axe:
               sase-org/sase-github: 6
               sase-org/sase-telegram: 6
             heavy_dispatch_every_hours: {}
-    # Athena-only: the Telegram outbound routine lives here, next to the
-    # telegram_receiver proc below, so only the sending machine runs the
-    # tg_outbound job. (Telegram allows one getUpdates consumer per bot, and
-    # athena is the live sender.) Do not move this back to the shared
-    # sase.yml: every machine loading it would spawn tg_outbound ticks.
+    # Sends this machine's notifications through its own bot. The routine itself is
+    # in the shared sase.yml with this job off.
     telegram:
-      description: |-
-        Fast lane that delivers unread SASE notifications to Telegram within seconds of a store change
-
-        Ticks every five seconds because outbound notifications are useful only when they feel near-real-time, but the
-        outbound job spawns only when the notification store changes (a new notification, or a read or acknowledgement
-        write), plus a 60-second backstop for time-based inputs such as snooze expiry and stale pending-action cleanup.
-        Inbound Telegram long-polling is the `telegram_receiver` service proc on athena, not a job in this lane. Broader
-        notification maintenance belongs elsewhere so bot network calls do not delay unrelated work.
-
-        The routine supplies the bot username, chat id, and token environment to the outbound job.
-      interval: 5
       env:
-        # Mirrored in `service.procs.telegram_receiver.env` below in this
-        # file; keep the two in sync (the service host does not inherit
-        # routine env).
+        # Mirrored in `service.procs.telegram_receiver.env` in this file; keep the
+        # two in sync (the service host does not inherit routine env). The token is
+        # in neither: it is this machine's own secret.
         SASE_TELEGRAM_BOT_USERNAME: sase_athena2_bot
         SASE_TELEGRAM_BOT_CHAT_ID: "8990449281"
-        # token now read from ~/.sase/telegram_bot_token (mode 600) so the 5s tick never touches gpg-agent
       jobs:
         tg_outbound:
-          script: sase_job_tg_outbound
-          # Every delivery decision reads notifications/notifications.jsonl: new
-          # rows, read/mute flags, and acknowledgements all rewrite it. The job's
-          # own state (last_sent_ts, rate_limit.json, partial delivery) needs no
-          # watch, and its time-based inputs (snooze expiry, stale pending-action
-          # cleanup, a retry after a failed send) ride the max_quiet backstop.
-          trigger:
-            provider: fs
-            max_quiet: "60s"
-            paths:
-              - notifications/notifications.jsonl
-          description: |-
-            Send unread notifications to Telegram
-
-            Reads the same SASE notification store used by sase's TUI, formats unread non-silent notifications for Telegram,
-            and sends messages, PDFs, or generated images to the configured chat.
-
-            Runs on the first five-second tick after the notification store changes, and at least once a minute, so approval
-            requests and completion notices stay visible without a daemon or a spawn every tick. Delivery state and
-            rate-limit checks stay in the Telegram plugin, so repeated runs do not resend handled notifications.
+          enabled: true
 dispatch:
   machines:
     apollo:
@@ -244,8 +210,8 @@ dispatch:
       connection_kind: gateway
 
 # Host-owned service procs for this machine. Core/plugin defaults keep gateway
-# and plugin procs off; the athena overlay is the only place telegram_receiver
-# may be enabled (Telegram allows one getUpdates consumer per bot).
+# and plugin procs off. Telegram allows one getUpdates consumer per bot, so
+# telegram_receiver may run on several machines only because each has its own bot.
 service:
   procs:
     gateway:
@@ -258,14 +224,6 @@ service:
       env:
         SASE_TELEGRAM_BOT_USERNAME: sase_athena2_bot
         SASE_TELEGRAM_BOT_CHAT_ID: "8990449281"
-
-ace:
-  notification_rules:
-    - name: quiet-task-beads-telegram
-      description: Keep Beads notifications in SASE without sending them to Telegram.
-      match:
-        tab: beads
-      telegram: false
 
 # Bob #agent dispatch (sase-bob): athena is bob's agents.writer, the default
 # machine, so it runs every task that names no machine. Settings shared with
