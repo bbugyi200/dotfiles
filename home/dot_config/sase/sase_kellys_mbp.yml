@@ -9,6 +9,11 @@ ace:
         "kellys_mbp is the only machine running the TUI locally, so it is the only one
         where a sound file beats the terminal bell."
       sound: /System/Library/Sounds/Glass.aiff
+    - name: quiet-mac-errors-telegram
+      description: Keep Mac error reports in SASE without sending them to Telegram.
+      match:
+        tab: errors
+      telegram: false
 
 memory:
   h1_title: "kellys_mbp - Kelly's MacBook Pro"
@@ -18,15 +23,21 @@ memory:
 # (Ctrl+R in Launch Control) wins over this until it is cleared there.
 max_running_agents: 2
 
-# The gateway answers this machine's gates from Obsidian. telegram_receiver stays off
-# until this Mac has its own bot: Telegram allows one getUpdates consumer per bot.
+# The gateway answers this machine's gates from Obsidian. The receiver listens
+# only to the Mac's bot, listed in the shared telegram.group.
 service:
   procs:
     gateway:
       enabled: true
+    telegram_receiver:
+      enabled: true
 
 axe:
   routines:
+    telegram:
+      jobs:
+        tg_outbound:
+          enabled: true
     # Bob #agent dispatch tick (sase-bob). Runs on each machine in bob's
     # agents.machines; this one handles only the tasks that name `mac`.
     bob_dispatch:
