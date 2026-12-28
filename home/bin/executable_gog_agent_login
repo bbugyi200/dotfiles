@@ -1,0 +1,223 @@
+#!/usr/bin/env bash
+# Authorize the dedicated Gmail client without changing Bob's default client.
+
+set -euo pipefail
+umask 077
+
+readonly client=agent-gmail
+readonly scope_root=https://www.googleapis.com/auth
+readonly extra_scopes="$scope_root/gmail.labels,$scope_root/gmail.settings.basic,$scope_root/gmail.messages.modify"
+readonly invalid_id='!invalid!'
+
+fail() {
+	printf 'gog_agent_login: %s\n' "$1" >&2
+	exit 1
+}
+
+agent_gog() {
+	gog --client "$client" --account "$email" --no-input --gmail-no-send "$@"
+}
+
+# gog's file backend stores OAuth client secrets separately from refresh tokens.
+# Copy only the encrypted client entry, without decrypting it in this script.
+client_key() {
+	printf '_gogcli_key_v1_'
+	printf 'client/%s/client-secret' "$1" | base64 | tr '+/' '-_' | tr -d '=\n'
+}
+
+copy_mac_client() {
+	local dir="$1" source target
+	source="$dir/keyring/$(client_key bob-gmail)"
+	target="$dir/keyring/$(client_key "$client")"
+	[[ -f "$source" && ! -L "$source" ]] || fail "Missing the Mac's encrypted bob-gmail client secret."
+	if [[ ! -e "$target" && ! -L "$target" ]]; then
+		cp -n "$source" "$target"
+	fi
+	if [[ -L "$target" ]] || ! cmp -s "$source" "$target"; then
+		fail "Refusing to replace a different agent-gmail client secret."
+	fi
+	cp -n "$dir/credentials-bob-gmail.json" "$dir/credentials-$client.json"
+	gog --no-input --json auth credentials list |
+		jq -e --arg client "$client" 'any(.clients[]; .client == $client and .client_secret_in_keyring == true)' >/dev/null ||
+		fail "gog could not read the copied Mac client."
+}
+
+ensure_client() {
+	local dir="$1" source clients
+	clients=$(gog --no-input --json auth credentials list | jq -ec '.clients | arrays') ||
+		fail "Cannot check existing OAuth clients."
+	if jq -e --arg client "$client" 'any(.[]; .client == $client and .path != null)' <<<"$clients" >/dev/null; then
+		return
+	fi
+	source="$dir/credentials.json"
+	if [[ ! -f "$source" ]]; then
+		source="$dir/credentials-bob-gmail.json"
+		[[ -f "$source" ]] || fail "Missing Gmail OAuth client credentials in $dir."
+		if jq -e '.client_id and (.client_secret == null)' "$source" >/dev/null; then
+			copy_mac_client "$dir"
+			return
+		fi
+	fi
+	jq -e '{installed: .}' "$source" 2>/dev/null |
+		gog --client "$client" auth credentials set - >/dev/null 2>&1 ||
+		fail "Could not import the Gmail OAuth client."
+}
+
+# auth add with --client updates account_clients. gog config set cannot edit
+# that map. Restore only our email and preserve any other changes during consent.
+restore_route() {
+	local tmp current
+	if [[ ! -e "$config" ]]; then
+		[[ "$old_route" == null ]]
+		return
+	fi
+	current=$(jq -c --arg email "$email" '.account_clients[$email]' "$config") || return 1
+	[[ "$current" == "$old_route" ]] && return 0
+	[[ "$current" == "\"$client\"" ]] || return 1
+	tmp=$(mktemp "$config.XXXXXX") || return 1
+	if jq -e --arg email "$email" --arg client "$client" --argjson old "$old_route" '
+		if .account_clients[$email] != $client then empty
+		elif $old != null then .account_clients[$email] = $old
+		else del(.account_clients[$email]) |
+			if .account_clients == {} then del(.account_clients) else . end
+		end' "$config" >"$tmp" && mv -f "$tmp" "$config"; then
+		return 0
+	fi
+	rm -f "$tmp"
+	return 1
+}
+
+cleanup() {
+	if [[ "$restore_needed" == 1 ]] && ! restore_route; then
+		echo "Could not restore the previous client mapping in $config." >&2
+	fi
+	if [[ "$unverified_token" == 1 ]]; then
+		if gog --client "$client" --force auth tokens delete "$email" >/dev/null; then
+			echo "Removed the unverified agent-gmail token locally." >&2
+		else
+			echo "Could not remove the unverified agent-gmail token. Do not revoke the Google project grant." >&2
+		fi
+	fi
+}
+
+login() {
+	config=$(gog --no-input --json config path | jq -er '.path')
+	old_route=null
+	if [[ -e "$config" ]]; then
+		old_route=$(jq -c --arg email "$email" '.account_clients[$email]' "$config")
+		[[ -n "$old_route" ]] || fail "Cannot determine the previous account mapping."
+	fi
+	ensure_client "${config%/*}"
+
+	printf 'Sign in as %s. Grant only identity, Gmail read access, labels, basic settings and changes to existing messages.\n' "$email" >&2
+	echo "Stop if Google asks to send, compose or delete mail." >&2
+	set -- auth add "$email" --services gmail --gmail-scope readonly --extra-scopes "$extra_scopes" --force-consent
+	if [[ -n "${SSH_CONNECTION:-}${SSH_CLIENT:-}${SSH_TTY:-}" ]] ||
+		[[ -z "${DISPLAY:-}${WAYLAND_DISPLAY:-}" && ( "$OSTYPE" != darwin* || ! -t 0 ) ]]; then
+		set -- "$@" --manual
+	fi
+
+	restore_needed=1
+	unverified_token=0
+	trap cleanup EXIT
+	trap 'exit 130' INT
+	trap 'exit 143' TERM
+	trap 'exit 129' HUP
+	# The readonly preset disables incremental consent, which could fold in
+	# send permissions from other clients in this Google project.
+	gog --client "$client" "$@" || fail "Sign-in failed. Do not substitute gmail.modify if Google refuses gmail.messages.modify."
+	unverified_token=1
+	restore_route || fail "Could not restore the previous account mapping."
+	restore_needed=0
+}
+
+check_scopes() {
+	local difference
+	difference=$(agent_gog --json auth list |
+		jq -er --arg email "$email" --arg client "$client" --arg root "$scope_root" --arg extra "$extra_scopes" '
+			[.accounts[] | select(.client == $client and .email == $email and .error == null)] |
+			select(length == 1) | .[0].scopes | arrays | unique as $actual |
+			(["email", "openid", ($root + "/userinfo.email"), ($root + "/gmail.readonly")] +
+			 ($extra | split(",")) | sort) as $expected |
+			if $actual == $expected then ""
+			else "missing \(($expected - $actual) | @json), unexpected \(($actual - $expected) | @json)" end') ||
+		fail "Could not verify the agent-gmail account and grants."
+	[[ -z "$difference" ]] || fail "Wrong agent-gmail scopes, $difference."
+}
+
+# Normal commands format Google errors as text. Discovery calls return the
+# method ID followed by the original Google JSON error.
+invalid_resource() {
+	local status="$1" error="$2"
+	case "$status:$error" in
+	'5:Google API error (404 notFound): '*) return 0 ;;
+	'1:Google API error (400 '*)
+		[[ "$error" =~ [Ii]nvalid[[:space:]]+(([Ff]ilter|[Tt]hread|[Ll]abel)[[:space:]]*)?[Ii][Dd] || "$error" == *"$invalid_id"* ]]
+		;;
+	'1:gmail.users.labels.patch: '* | '5:gmail.users.labels.patch: '*)
+		jq -e --argjson status "$status" '.error |
+			($status == 5 and .code == 404 and (.status == "NOT_FOUND" or any(.errors[]?; .reason == "notFound"))) or
+			($status == 1 and .code == 400 and (.message | test("invalid (label:|(?:label *)?id)"; "i")))' \
+			<<<"${error#gmail.users.labels.patch: }" >/dev/null
+		;;
+	*) return 1 ;;
+	esac
+}
+
+probe() {
+	local name="$1" error status=0
+	shift
+	error=$(agent_gog "$@" 2>&1 >/dev/null) || status=$?
+	if [[ "$name" == drafts ]]; then
+		[[ "$status" == 6 && "$error" == 'Google API error (403 insufficientPermissions): '* ]] ||
+			fail "Expected Google to deny draft deletion (403 insufficientPermissions), got exit $status."
+	elif [[ "$name" == thread && "$status" == 6 && "$error" == 'Google API error (403 insufficientPermissions): '* ]]; then
+		fail "Google denied changes to existing messages. Check whether gmail.messages.modify was granted."
+	elif ! invalid_resource "$status" "$error"; then
+		fail "Expected Google to reject the fake $name ID, got exit $status. Check permissions and connectivity."
+	fi
+}
+
+verify() {
+	agent_gog gmail search in:inbox --max 1 >/dev/null 2>&1 ||
+		fail "Inbox search failed. Check connectivity or run gog_agent_login to sign in again."
+	# Refresh first. Stored scopes alone can also include declined permissions,
+	# while denial of draft deletion alone cannot rule out gmail.send.
+	check_scopes
+	probe filter --force gmail settings filters delete "$invalid_id"
+	probe label --force api call gmail v1 gmail.users.labels.patch --allow-write \
+		--scope "$scope_root/gmail.labels" --params "{\"userId\":\"me\",\"id\":\"$invalid_id\"}" \
+		--body '{"labelListVisibility":"labelShow"}'
+	probe thread gmail thread modify "$invalid_id" --add STARRED
+	probe drafts --force gmail drafts delete "$invalid_id"
+	unverified_token=0
+	echo "Verified agent-gmail permissions for $email."
+}
+
+case "$#:${1:-}" in
+0: | 1:--check) ;;
+1:-h | 1:--help)
+	echo "Usage: gog_agent_login [--check]"
+	echo "Sign in to agent-gmail, or check the existing sign-in without changing mail or removing tokens."
+	exit 0
+	;;
+*) echo "Usage: gog_agent_login [--check]" >&2; exit 2 ;;
+esac
+
+[[ -z "${GOG_ACCESS_TOKEN:-}" && "${GOG_AUTH_MODE:-}" != [Aa][Dd][Cc] ]] ||
+	fail "Unset GOG_ACCESS_TOKEN and GOG_AUTH_MODE=adc before using agent-gmail."
+# Inspect all clients even when the caller normally pins one.
+unset GOG_CLIENT
+accounts=$(gog --no-input --json auth list) || fail "Cannot list gog accounts."
+email=$(jq -er '
+	select(all(.accounts[]; (.auth // "oauth") == "oauth" and .error == null)) |
+	[.accounts[] | .email | ascii_downcase] | unique |
+	select(length == 1) | .[0] | select(test("^[^-@[:space:]][^@[:space:]]*@[^@[:space:]]+$"))' <<<"$accounts") ||
+	fail "Expected exactly one distinct email across readable gog OAuth accounts."
+if [[ "${1:-}" == --check ]]; then
+	jq -e --arg client "$client" 'any(.accounts[]; .client == $client)' <<<"$accounts" >/dev/null ||
+		fail "No agent-gmail sign-in. Run gog_agent_login on this machine."
+else
+	login
+fi
+verify

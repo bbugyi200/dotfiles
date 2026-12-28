@@ -16,6 +16,10 @@ export PATH
 
 export XDG_CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
 
+if [[ -n "${SASE_AGENT:-}${LC_SASE_AGENT:-}${CLAUDECODE:-}${CODEX_THREAD_ID:-}${AI_AGENT:-}" ]]; then
+  export GOG_GMAIL_NO_SEND=1
+fi
+
 if [[ -x ~/.local/bin/gog ]]; then
   GOG=~/.local/bin/gog
 elif [[ -x /opt/homebrew/bin/gog ]]; then
