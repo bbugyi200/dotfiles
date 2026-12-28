@@ -153,6 +153,10 @@ telegram:
 
 llm_provider:
   default_effort: xhigh
+  pacing:
+    enabled: true
+    prefer: [claude, codex, agy, [grok, muse]]
+    reserve_percent: 5
 
 macros:
   # keep-sorted start
