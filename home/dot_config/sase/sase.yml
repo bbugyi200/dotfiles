@@ -93,6 +93,16 @@ ace:
       match:
         sender: remote-attention
       telegram: false
+    - name: quiet-beads
+      description:
+        "Only the MacBook announces beads (announce-beads in its own file). Elsewhere they
+        wait in the Beads tab. The negative priority lets a machine's own file override this
+        rule."
+      priority: -10
+      match:
+        tab: beads
+      toast: false
+      sound: none
 
 axe:
   routines:

@@ -4,6 +4,14 @@ id:
 
 ace:
   notification_rules:
+    - name: announce-beads
+      description:
+        "The shared config keeps beads quiet elsewhere. To give beads their own sound,
+        change it here or add narrower rules above this one."
+      match:
+        tab: beads
+      toast: true
+      sound: /System/Library/Sounds/Glass.aiff
     - name: mbp-chime
       description:
         "kellys_mbp is the only machine running the TUI locally, so it is the only one
