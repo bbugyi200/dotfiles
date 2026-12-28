@@ -1,6 +1,6 @@
 {
-  "deployed_at": "2026-12-28T01:34:58.094366Z",
-  "macro_set_sha256": "da46211081e9bf8b47c7396f7a664b84123a83d3e2f2052e912381f8b8851512",
+  "deployed_at": "2026-12-28T22:28:45.820781Z",
+  "macro_set_sha256": "ed93c5348837084617eb4cfa61f15447a3ccc89436c5f9b6387b62c00ee4dfc1",
   "managed_files": [
     {
       "home_path": ".gemini/antigravity-cli/skills/bob_claim/SKILL.md",
@@ -1599,5 +1599,5 @@
       "state": "active"
     }
   ],
-  "source_commit": "5e109df8654da0753d123ae59f970051144a5f7f"
+  "source_commit": "8f4f31bc99066b4d37b824ec42ca0e9f070a4911"
 }

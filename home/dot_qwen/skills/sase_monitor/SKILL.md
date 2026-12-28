@@ -312,8 +312,14 @@ output. With `--next-output none`, it gets only the outcome summary and a
 `sase monitor show --all-lines` pointer.
 
 If the command fails or times out, the follow-up still launches. Its breakdown says
-whether the total timeout or idle timeout fired. If the monitor is stopped manually or
-marked `lost` after a reboot, the recorded follow-up does not launch.
+whether the total timeout or idle timeout fired. If the monitor is stopped manually, the
+recorded follow-up does not launch.
+
+If the machine restarts while the command runs, the monitor is `lost` and the follow-up
+still launches once. It is told that the result is unknown and that the command may have
+run in part, so check what it already changed before you run it again. A prepared
+`--completion` never commits on an unknown result: it waits until a person runs
+`sase monitor resume <id>`. If only the supervisor dies, the follow-up does not launch.
 
 The follow-up launch does not depend on the monitor's original workspace claim
 transferring cleanly: if that claim is gone, the follow-up still launches (into a fresh
