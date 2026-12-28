@@ -38,6 +38,12 @@ if [[ -n "${GOG_ACCESS_TOKEN:-}" || "${GOG_AUTH_MODE:-}" == [Aa][Dd][Cc] ]]; the
   echo "Remove the token or ADC override before using agent-gmail." >&2
   exit 1
 fi
+# SSH shells can put the underlying binary ahead of the wrapper that unlocks the keyring.
+export PATH="$HOME/bin:$PATH"
+if [[ ! -x "$HOME/bin/gog" || "$(command -v gog)" != "$HOME/bin/gog" ]]; then
+  echo "Cannot use the gog wrapper at $HOME/bin/gog." >&2
+  exit 1
+fi
 SASE_GMAIL_ACCOUNT=$(
   gog --client agent-gmail --json --no-input --gmail-no-send auth list |
     jq -er '[.accounts[] | select(.client == "agent-gmail")] |
