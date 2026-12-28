@@ -5,6 +5,11 @@ id:
 memory:
   h1_title: "apollo - Bryan Bugyi's Rendezvous Server"
 
+# Ten agents at a time; further tasks wait their turn. Set explicitly here
+# rather than relying on SASE's default. A limit saved in the TUI (Ctrl+R in
+# Launch Control) wins over this until it is cleared there.
+max_running_agents: 10
+
 # Host-owned service procs for this machine. Telegram allows one getUpdates
 # consumer per bot, so telegram_receiver runs here with apollo's own bot, never
 # with another machine's. `telegram.group` in the shared sase.yml names each bot.
