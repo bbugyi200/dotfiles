@@ -383,6 +383,47 @@ capture:
     - "on"
     - hide
 
+# Task templates for the capture panel and Bob Chips. Older Bob builds
+# ignore this block. `id` is the name in `add:` chips and `bob templates`,
+# `name` is the display name, and `key` selects the template in either list.
+# `draft` is a capture draft. Dated block IDs let overlapping reviews share
+# tasks. Each "starts after" link holds the next agent until its input is ready.
+task_templates:
+  - id: day-summary
+    name: Day summary
+    key: d
+    draft: |
+      Summarize {yesterday} ^day-{yesterday} %o:agent %o:hide %sase: Run `bob periods brief {yesterday}` and follow it. Save only with `bob periods draft`, the one vault write this task allows. Never commit; vault sync does. Return only the word count.
+
+      @@gtd_daily
+  - id: week-review
+    name: Week review
+    key: w
+    draft: |
+      Summarize {last-week.sunday} ^day-{last-week.sunday} %o:agent %o:hide %sase: Run `bob periods brief {last-week.sunday}` and follow it. Save only with `bob periods draft`, the one vault write this task allows. Never commit; vault sync does. Return only the word count.
+
+      Draft the {last-week} review ^week-{last-week} %o:agent %o:hide ~^day-{last-week.sunday}|"starts after" %sase: Run `bob periods brief {last-week}` and follow it. Save only with `bob periods draft`, the one vault write this task allows. Never commit; vault sync does. Return only the word count.
+
+      @@gtd_daily
+  - id: quarter-review
+    name: Quarter review
+    key: r
+    draft: |
+      Summarize {last-quarter.last-week.sunday} ^day-{last-quarter.last-week.sunday} %o:agent %o:hide %sase: Run `bob periods brief {last-quarter.last-week.sunday}` and follow it. Save only with `bob periods draft`, the one vault write this task allows. Never commit; vault sync does. Return only the word count.
+
+      Draft the {last-quarter.last-week} review ^week-{last-quarter.last-week} %o:agent %o:hide ~^day-{last-quarter.last-week.sunday}|"starts after" %sase: Run `bob periods brief {last-quarter.last-week}` and follow it. Save only with `bob periods draft`, the one vault write this task allows. Never commit; vault sync does. Return only the word count.
+
+      Draft the {last-quarter} review ^quarter-{last-quarter} %o:agent %o:hide ~^week-{last-quarter.last-week}|"starts after" %sase: Run `bob periods brief {last-quarter}` and follow it. Save only with `bob periods draft`, the one vault write this task allows. Never commit; vault sync does. Return only the word count.
+
+      @@gtd_daily
+  - id: year-review
+    name: Year review
+    key: y
+    draft: |
+      Draft the {last-year} review ^year-{last-year} %o:agent %o:hide %sase: Run `bob periods brief {last-year}` and follow it. Save only with `bob periods draft`, the one vault write this task allows. Never commit; vault sync does. Return only the word count.
+
+      @@gtd_daily
+
 # Obsidian Cmd+Y Copy card (bob-navigation-hotkeys; docs/copy-card.md in
 # bob-plugins). bob-cli ignores this block. Variables are the card's row labels:
 # {path} (~/…), {absolute_path}, {file_name}, {note_name}, and {block_id}
