@@ -147,6 +147,9 @@ highlights:
   # <reading task>"). Unset links nothing. See "Relation to the reading task" in
   # bob-cli docs/highlights-ref-sync.md.
   annotation_task_relation: inspired by
+  # The label a report's reading task gets for the task that asked for it.
+  # A question's report keeps a plain link. Leave unset to keep every link plain.
+  report_task_relation: closed after
 
 # `bob gkeep` drains the Google Keep inbox into gkeep_inbox.md as Obsidian
 # tasks; see `bob gkeep --help` and docs/gkeep.md in bob-cli. Run
@@ -315,6 +318,9 @@ relations:
   # target. `>` uses the first configured label; an empty list disables
   # only relation-triggered merges.
   merge_labels: [merged into]
+  # Finishing T also finishes every open S with "S closed after T".
+  # Adding the link closes nothing.
+  close_after_labels: [closed after]
 
 # Counted clipboard history (`bob capture %c<N>`; docs/capture.md §Clipboard
 # in bob-cli). On macOS `%c<N>` reads only Alfred and refuses, naming Alfred,
