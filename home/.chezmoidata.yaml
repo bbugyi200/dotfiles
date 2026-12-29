@@ -22,7 +22,7 @@ cron:
   machines:
     athena: [athena]
     apollo: [apollo]
-    mac: [Kellys-MacBook-Pro]
+    mac: [Kellys-MacBook-Pro, hypnos]
   # Written at the top of every managed block, sorted by key. Cron env lines
   # are positional, so they also apply to unmanaged lines below the block.
   #

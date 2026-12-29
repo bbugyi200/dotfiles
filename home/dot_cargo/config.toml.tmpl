@@ -8,7 +8,7 @@ jobs = 16
 [build]
 rustc-wrapper = "{{ .chezmoi.homeDir }}/bin/apollo-rustc-wrapper"
 {{- end }}
-{{- if eq .chezmoi.hostname "Kellys-MacBook-Pro" -}}
+{{- if or (eq .chezmoi.hostname "Kellys-MacBook-Pro") (eq .chezmoi.hostname "hypnos") -}}
 # Mac disk guard (fleet): keep file:line backtraces, drop variable-level debug
 # info, and drop dependency debug info entirely to slow target/ growth.
 [profile.dev]

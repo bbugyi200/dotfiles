@@ -47,6 +47,22 @@ function test_mac_ignores_poseidon_and_apollo_files() {
   assert_contains "lib/rustc_queue.py" "${rendered}"
 }
 
+function test_macbook_renders_the_same_under_either_hostname() {
+  assert_same "$(render_ignore Kellys-MacBook-Pro | grep -v '^$')" \
+    "$(render_ignore hypnos | grep -v '^$')"
+  assert_same "$(render_cargo Kellys-MacBook-Pro)" "$(render_cargo hypnos)"
+}
+
+function test_only_the_macbook_gets_its_sase_overlay() {
+  local host entry=".config/sase/sase_kellys_mbp.yml"
+  for host in Kellys-MacBook-Pro hypnos; do
+    assert_not_contains "${entry}" "$(render_ignore "${host}")"
+  done
+  for host in athena apollo some-other-host; do
+    assert_contains "${entry}" "$(render_ignore "${host}")"
+  done
+}
+
 function test_athena_does_not_ignore_poseidon_files() {
   local rendered
   rendered="$(render_ignore athena)"

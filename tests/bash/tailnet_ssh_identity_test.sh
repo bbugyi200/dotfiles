@@ -69,7 +69,7 @@ function test_apollo_selects_its_own_github_identity() {
 
 function test_other_hosts_keep_their_github_settings() {
   local host before after
-  for host in athena Kellys-MacBook-Pro apollo-other; do
+  for host in athena Kellys-MacBook-Pro hypnos apollo-other; do
     : >"${SSH_TEST_DIR}/tailnet.conf"
     write_existing_config "${host}"
     before="$(effective_config github.com)"
@@ -81,13 +81,39 @@ function test_other_hosts_keep_their_github_settings() {
 
 function test_tailnet_forwarding_is_preserved() {
   local host target config
-  for host in athena apollo Kellys-MacBook-Pro; do
+  for host in athena apollo Kellys-MacBook-Pro hypnos; do
     render_tailnet "${host}"
     write_existing_config "${host}"
-    for target in athena apollo apollo-do mac; do
+    for target in athena apollo apollo-do hypnos mac; do
       config="$(effective_config "${target}")"
       assert_contains "forwardagent yes" "${config}"
     done
+  done
+}
+
+function test_macbook_answers_to_both_aliases() {
+  local host target config
+  for host in athena apollo Kellys-MacBook-Pro hypnos; do
+    render_tailnet "${host}"
+    write_existing_config "${host}"
+    for target in hypnos mac; do
+      config="$(effective_config "${target}")"
+      assert_contains "user bbugyi" "${config}"
+      assert_contains "hostname 100.108.201.99" "${config}"
+      assert_contains "hostkeyalias hypnos.tail297af1.ts.net" "${config}"
+      assert_contains "identityfile ~/.ssh/id_rsa" "${config}"
+      assert_contains "identitiesonly yes" "${config}"
+      assert_contains "sendenv LC_SASE_AGENT" "${config}"
+    done
+  done
+}
+
+function test_include_hook_runs_under_either_macbook_hostname() {
+  local host template="home/.chezmoiscripts/run_onchange_after_ensure_ssh_tailnet_include.tmpl"
+  for host in Kellys-MacBook-Pro hypnos; do
+    assert_contains "Include tailnet.conf" \
+      "$(sed "s/\\.chezmoi\\.hostname/\"${host}\"/g" "${template}" |
+        chezmoi --source "${PWD}" execute-template)"
   done
 }
 

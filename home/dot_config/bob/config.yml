@@ -87,7 +87,7 @@ agents:
       color: orange
       gateway_url: https://apollo.tail297af1.ts.net
     - name: mac
-      hosts: [kellys-macbook-pro-local, kellys-macbook-pro, kellys-mbp]
+      hosts: [hypnos, hypnos-local, kellys-macbook-pro-local, kellys-macbook-pro, kellys-mbp]
       label: MacBook
       color: green
       gateway_url: https://kellys-macbook-pro.tail297af1.ts.net
