@@ -5,6 +5,11 @@
 # list of allowed values.
 timezone: America/New_York
 
+# Vault root note (docs/reference/configuration.md in bob-cli). Every note's
+# parent chain ends at `<root_file>.md` at the top level of ~/bob.
+vault:
+  root_file: life
+
 properties:
   - name: scheduled
     values: date
