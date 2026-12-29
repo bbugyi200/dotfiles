@@ -164,7 +164,7 @@ highlights:
   # bob-cli docs/highlights-ref-sync.md.
   annotation_task_relation: inspired by
   # The label a report's reading task gets for the task that asked for it.
-  # A question's report keeps a plain link. Leave unset to keep every link plain.
+  # Leave unset to keep every link plain.
   report_task_relation: closed after
 
 # `bob gkeep` drains the Google Keep inbox into gkeep_inbox.md as Obsidian
