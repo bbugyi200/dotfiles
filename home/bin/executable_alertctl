@@ -12,7 +12,7 @@ tool="$repo/fleet/alertctl"
 if [[ ! -x "$tool" ]]; then
   {
     echo "alertctl: no fleet checkout with fleet/alertctl at $repo"
-    echo "alertctl: clone https://github.com/bbugyi200/fleet there, or set FLEET_REPO to a checkout"
+    echo "alertctl: clone https://github.com/bugyi-life/fleet there, or set FLEET_REPO to a checkout"
   } >&2
   exit 2
 fi

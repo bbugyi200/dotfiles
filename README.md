@@ -8,12 +8,12 @@
 ## Related research
 
 The
-[dotfiles collection in the public research index](https://github.com/bbugyi200/dev--research/blob/main/202612/public_repositories.md#bbugyi200dotfiles)
+[dotfiles collection in the public research index](https://github.com/bugyi-life/dev--research/blob/main/202612/public_repositories.md#bbugyi200dotfiles)
 gathers design background for the features here. Topics without a dedicated section
 include
-[background usage polling](https://github.com/bbugyi200/dev--research/blob/main/202612/usage_probe_scope.md)
+[background usage polling](https://github.com/bugyi-life/dev--research/blob/main/202612/usage_probe_scope.md)
 and
-[editor processes that survive an update](https://github.com/bbugyi200/dev--research/blob/main/202611/editor_language_server_updates.md).
+[editor processes that survive an update](https://github.com/bugyi-life/dev--research/blob/main/202611/editor_language_server_updates.md).
 
 ## SSH clipboard
 
@@ -22,7 +22,7 @@ to the attached terminal. Use xc to copy, xp to read the Mac clipboard over SSH,
 clip2mac to push the last remote tmux copy manually. X11 forwarding is opt-in for GUI
 apps with BAS_X11=1 bas athena. Run ssh_clip_doctor in a broken pane before restarting
 anything. For design background, see the
-[SSH clipboard research](https://github.com/bbugyi200/dev--research/blob/main/202611/mac_ssh_clipboard_xquartz_pbproxy/mac_ssh_clipboard_xquartz_pbproxy.md).
+[SSH clipboard research](https://github.com/bugyi-life/dev--research/blob/main/202611/mac_ssh_clipboard_xquartz_pbproxy/mac_ssh_clipboard_xquartz_pbproxy.md).
 
 ## DigitalOcean doctl on athena
 
@@ -43,7 +43,7 @@ reviewed `/sase_sudo` requests. Both hosts get the extras (PySceneDetect and
 auto-editor); apollo also gets ffmpeg and tesseract, which athena already had. For
 background on inspecting a clip with metadata, contact sheets, OCR, and transcription,
 see the
-[video tooling study](https://github.com/bbugyi200/dev--research/blob/main/202611/agent_video_tooling.md).
+[video tooling study](https://github.com/bugyi-life/dev--research/blob/main/202611/agent_video_tooling.md).
 
 ## Bob Mac Capture cutover
 
@@ -131,7 +131,7 @@ suffix, for example
 `Path copied: ~/tmp/screenshots/20261201_153012.png · 2 marks · 1 redaction`.
 
 For design background on annotation and verified export, see
-[Optional screenshot annotation and safe export](https://github.com/bbugyi200/dev--research/blob/main/202612/sshot_annotation/sshot_annotation.md).
+[Optional screenshot annotation and safe export](https://github.com/bugyi-life/dev--research/blob/main/202612/sshot_annotation/sshot_annotation.md).
 
 Files and staging: annotation captures stage privately under
 `~/tmp/screenshots/.staging/` (mode 0700) and the public name is claimed at ship time,
@@ -148,7 +148,7 @@ macscrot --ship ~/tmp/screenshots/.staging/ID.png \
 ```
 
 The
-[reader-perspective study](https://github.com/bbugyi200/dev--research/blob/main/202612/screenshot_annotation__mus.md)
+[reader-perspective study](https://github.com/bugyi-life/dev--research/blob/main/202612/screenshot_annotation__mus.md)
 checks what the recipient retrieves, including a scaled preview.
 
 ## Region screen recording
@@ -220,7 +220,7 @@ The exact keys that were shown also ship inside the MP4 as a `Keystrokes` subtit
 track. It contains only what the overlay showed, and `#svid` surfaces it as a
 `Keystrokes:` WebVTT file. For design background on the overlay's recording scope and
 privacy rules, see the
-[keystroke overlay study](https://github.com/bbugyi200/dev--research/blob/main/202611/macrec_keystroke_overlay/macrec_keystroke_overlay.md).
+[keystroke overlay study](https://github.com/bugyi-life/dev--research/blob/main/202611/macrec_keystroke_overlay/macrec_keystroke_overlay.md).
 
 Clips land at `~/tmp/screencasts/YYYYMMDD_HHMMSS.mp4` on the Mac, apollo, and athena.
 Apollo is skipped below 5 GiB free and pruned to at most 2 GiB of clips. Agents fetch
@@ -247,7 +247,7 @@ across status refreshes and Hammerspoon restarts. `macrec doctor` probe sessions
 self-tests: they never draw recording chrome, notify, or count as failed or orphaned
 recordings, and `macrec retry`/`recover` skip them when picking the newest session. For
 design background on recorder lifetime, recovery, and delivery, see
-[Region recording from a single shortcut](https://github.com/bbugyi200/dev--research/blob/main/202611/region_recording_keymap/region_recording_keymap.md).
+[Region recording from a single shortcut](https://github.com/bugyi-life/dev--research/blob/main/202611/region_recording_keymap/region_recording_keymap.md).
 
 ## Pomodoro menu bar
 
@@ -526,7 +526,7 @@ comparable to a ping RTT, so `✓ 2.1s` means the same thing on either channel. 
 stays current for 15 s, and an in-flight `check=` token lets the last verdict stand
 until the next one lands so a re-check never opens a gap that would flash the pill. For
 design background on why a working browser can coexist with zero ping replies, see
-[Why a working browser can coexist with zero ping replies](https://github.com/bbugyi200/dev--research/blob/main/202611/tmux_ping_false_offline/tmux_ping_false_offline.md).
+[Why a working browser can coexist with zero ping replies](https://github.com/bugyi-life/dev--research/blob/main/202611/tmux_ping_false_offline/tmux_ping_false_offline.md).
 
 ### Traffic
 
@@ -661,7 +661,7 @@ tmux source-file ~/.config/tmux/tmux.conf
 ## tmux roost
 
 During a [Roost closed-lid session](https://github.com/bbugyi200/roost) (see the
-[bounded-session overview](https://github.com/bbugyi200/dev--research/blob/main/202611/mac_closed_lid_awake_sessions/mac_closed_lid_awake_sessions.md)),
+[bounded-session overview](https://github.com/bugyi-life/dev--research/blob/main/202611/mac_closed_lid_awake_sessions/mac_closed_lid_awake_sessions.md)),
 the Mac's tmux status bar shows a bird glyph and the time left between `mem` and the
 battery, so the right side reads `… cpu 54% mem 86% 󱗆 1:42 󰂀 72%`. `~/bin/tmux_roost`
 reads the one-line status that roost's daemon rewrites every 5 s at
@@ -670,7 +670,7 @@ reads the one-line status that roost's daemon rewrites every 5 s at
 there is no session, roost is not installed, or the line does not parse.
 
 The
-[shared monitoring interface study](https://github.com/bbugyi200/dev--research/blob/main/202612/public_monitoring_interfaces/public_monitoring_interfaces.md)
+[shared monitoring interface study](https://github.com/bugyi-life/dev--research/blob/main/202612/public_monitoring_interfaces/public_monitoring_interfaces.md)
 explains the boundary between the daemon's status and this display.
 
 | State      | Meaning                              | tmux (exact)                                      |

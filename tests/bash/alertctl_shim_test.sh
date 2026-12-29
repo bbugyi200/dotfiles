@@ -58,5 +58,6 @@ function test_missing_checkout_gives_friendly_error() {
 
   assert_equals 2 "$rc"
   assert_contains "no fleet checkout with fleet/alertctl at $TEST_HOME/projects/github/bbugyi200/fleet" "$output"
+  assert_contains "https://github.com/bugyi-life/fleet" "$output"
   assert_contains "set FLEET_REPO" "$output"
 }
