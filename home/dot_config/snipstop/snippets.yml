@@ -130,6 +130,7 @@ snippets:
   tddf: "#[tdd(Flesh this out!)]"
   tx: "the `#$1` macro"
   uw: "usage window"
+  wdyt: "Wdyt about this? Is this a good idea? If so, are there any blockers I'm not aware of or major open questions that I need to answer?"
   x: "macro"
   xm: "macro memory"
   xp: "the `#$1` macro"
