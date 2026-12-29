@@ -91,6 +91,17 @@ agents:
       label: MacBook
       color: green
       gateway_url: https://kellys-macbook-pro.tail297af1.ts.net
+  # Let `d` on the Agent Card (`bob agents drop --log`) and Run again (`n` on the Task
+  # Card) file finished or failed runs in the task's `🤖 **AGENT LOG**`, stop leftovers,
+  # and hold the next `#agent` tag until the owning machine stamps `--log-settled`.
+  # Needs every machine in `agents.machines` to run a `bob` with `--log` and
+  # `--log-settled`, a `sase-bob` that settles logged runs and holds/links the next run,
+  # `bead.cancel.stops_agents: true`, and deployed Bob plugins with Agent Card logging
+  # (`agent_card.actions` and `agent_card.delegate` on). To turn it off, set
+  # `run_log: false` (or remove this key) and apply on every machine; existing Agent
+  # Logs stay readable and folded, and `d` returns to plain Drop. See
+  # docs/guides/run-another-agent-on-the-same-task.md in bob-cli.
+  run_log: true
 
 agent_card:
   actions: true
