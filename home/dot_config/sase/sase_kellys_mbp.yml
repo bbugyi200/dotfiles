@@ -26,10 +26,10 @@ ace:
 memory:
   h1_title: "kellys_mbp - Kelly's MacBook Pro"
 
-# Two agents at a time; further tasks wait their turn. Memory is this Mac's limit (8 GB,
-# already swapping), not speed, so go back to 1 if it gets slow. A limit saved in the TUI
-# (Ctrl+R in Launch Control) wins over this until it is cleared there.
-max_running_agents: 2
+# One (weighted at 1) agents at a time; further tasks wait their turn. Memory is this Mac's limit (8 GB, already
+# swapping), not speed, so go back to 1 if it gets slow. A limit saved in the TUI (Ctrl+R in Launch Control) wins over
+# this until it is cleared there.
+max_running_agents: 1
 
 # The gateway answers this machine's gates from Obsidian. The receiver listens
 # only to the Mac's bot, listed in the shared telegram.group.
