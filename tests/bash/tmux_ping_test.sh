@@ -4,10 +4,10 @@
 # Regression tests for `tmux_ping`, the shared-state reader with a fallback   #
 # pinger feeding the tmux status line.                                         #
 #                                                                               #
-# tmux's status-right runs this every `status-interval` (2s), so it must       #
-# never error or hang: a missing or invalid state file, a busy lock, a         #
-# missing `flock`, or a failing `ping` must degrade quietly rather than       #
-# breaking the status line.                                                   #
+# tmux's status-right runs this every `status-interval` (10s on macOS, 2s on    #
+# Linux), so it must never error or hang: a missing or invalid state file, a    #
+# busy lock, a missing `flock`, or a failing `ping` must degrade quietly rather #
+# than breaking the status line.                                                #
 #                                                                               #
 # `date`, `ping`, and `flock` are stubbed on a hermetic PATH (plus symlinks   #
 # to the real `basename`, `cat`, `mkdir`, `mv`, and `rm` for usage output     #

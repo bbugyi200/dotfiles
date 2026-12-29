@@ -27,9 +27,9 @@
 #  glyph. The same bucket picks the charging glyph. In the pill the alert    #
 #  glyph replaces the level glyph; the number already gives the level.       #
 #                                                                            #
-#  tmux runs this every `status-interval` (2s), so it forks exactly one      #
-#  `pmset` per run and deliberately does not source ~/lib/bugyi.sh. A       #
-#  `pmset` call costs about 10-20 ms.                                        #
+#  tmux runs this every `status-interval` (10s on macOS, 2s on Linux), so    #
+#  it forks exactly one `pmset` per run and deliberately does not source     #
+#  ~/lib/bugyi.sh. A `pmset` call costs about 10-20 ms.                      #
 #                                                                            #
 #  This must also run under the Mac's `/bin/bash` 3.2, so it avoids          #
 #  `\u`/`\U` escapes, associative arrays, `mapfile`/`readarray`,            #

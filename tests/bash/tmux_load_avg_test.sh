@@ -3,10 +3,10 @@
 #################################################################################
 # Regression tests for the `tmux_load_avg` tmux status-line helper.             #
 #                                                                               #
-# tmux's status-right runs this every `status-interval` (2s), so it must       #
-# never error or hang: a missing/failing `uptime`, output that does not parse, #
-# or a CPU count / memory reading that cannot be collected must degrade        #
-# quietly rather than breaking the status line.                                 #
+# tmux's status-right runs this every `status-interval` (2s on Linux, 10s on    #
+# macOS), so it must never error or hang: a missing/failing `uptime`, output    #
+# that does not parse, or a CPU count / memory reading that cannot be collected #
+# must degrade quietly rather than breaking the status line.                    #
 #                                                                               #
 # `uptime`, `vm_stat`, and `sysctl` are stubbed where the full helper runs.     #
 # The Linux CPU count and memory come from builtin reads (`/sys`, `/proc`),    #

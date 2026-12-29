@@ -3,9 +3,10 @@
 #################################################################################
 # Regression tests for the `tmux_roost` tmux status-line helper.                #
 #                                                                               #
-# tmux's status-right runs this every `status-interval` (2s), so it must       #
-# never error or hang: a missing, unreadable, or malformed status file must    #
-# print nothing and exit 0 rather than breaking the status line.               #
+# tmux's status-right runs this every `status-interval` (10s on macOS, 2s on    #
+# Linux), so it must never error or hang: a missing, unreadable, or malformed   #
+# status file must print nothing and exit 0 rather than breaking the status     #
+# line.                                                                         #
 #                                                                               #
 # The status file is a temp file passed through ROOST_STATUS_FILE, and `date`  #
 # is stubbed on a hermetic PATH to return TEST_NOW, so the suite never depends #

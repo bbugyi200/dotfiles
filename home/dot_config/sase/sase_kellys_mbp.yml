@@ -42,6 +42,24 @@ service:
 
 axe:
   routines:
+    # orphan_agent_scope_reap relies on Linux systemd user scopes; it does
+    # nothing on macOS.
+    checks:
+      jobs:
+        orphan_agent_scope_reap:
+          enabled: false
+    # Poll subscription usage every 5 minutes instead of every minute to cut
+    # idle CPU on the Mac; usage figures may be up to 5 minutes old instead of 2.
+    usage:
+      interval: 300
+    # Check for stranded epics every 5 minutes instead of every minute to cut
+    # idle CPU on the Mac (fallback recovery may take up to 4 minutes longer).
+    waits:
+      jobs:
+        epic_liveness:
+          run_every: 5m
+        epic_rearm:
+          run_every: 5m
     telegram:
       jobs:
         tg_outbound:

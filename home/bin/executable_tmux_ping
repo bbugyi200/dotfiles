@@ -51,8 +51,9 @@
 #  `home/dot_hammerspoon/ping_window.lua`; keep both sides in sync.          #
 #  The Lua side also holds the web-probe and event-log settings.             #
 #                                                                            #
-#  tmux runs this every `status-interval` (2s), so the reader path forks     #
-#  only `date`, and this deliberately does not source ~/lib/bugyi.sh.        #
+#  tmux runs this every `status-interval` (10s on macOS, 2s on Linux), so    #
+#  the reader path forks only `date`, and this deliberately does not source  #
+#  ~/lib/bugyi.sh.                                                           #
 #  Bash 3.2 compatible: no associative arrays, mapfile/readarray,            #
 #  ${x,,}/${x^^}, local -n, EPOCHSECONDS, printf '%(...)T', ;&/;;&, or       #
 #  negative array subscripts.                                                #

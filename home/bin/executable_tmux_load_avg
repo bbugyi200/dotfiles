@@ -18,9 +18,9 @@
 #  turns yellow at 85% and red at 95%. With neither metric available this   #
 #  prints nothing, so the status line degrades to a bare `athena`.          #
 #                                                                            #
-#  tmux runs this every `status-interval` (2s), so it deliberately does not  #
-#  source ~/lib/bugyi.sh. Linux forks only `uptime`; macOS forks `uptime`,  #
-#  one combined `sysctl`, and `vm_stat`.                                    #
+#  tmux runs this every `status-interval` (2s on Linux, 10s on macOS), so    #
+#  it deliberately does not source ~/lib/bugyi.sh. Linux forks only          #
+#  `uptime`; macOS forks `uptime`, one combined `sysctl`, and `vm_stat`.     #
 #                                                                            #
 #  The `uptime` wording differs by platform and both are matched here:       #
 #    Linux: `... 3 users,  load average: 20.71, 24.19, 24.33`                #

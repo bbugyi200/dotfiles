@@ -3,10 +3,10 @@
 #################################################################################
 # Regression tests for the `tmux_battery` tmux status-line helper.              #
 #                                                                               #
-# tmux's status-right runs this every `status-interval` (2s), so it must       #
-# never error or hang: a missing/failing `pmset`, output that does not parse,  #
-# or a host with no battery must degrade quietly rather than breaking the      #
-# status line.                                                                  #
+# tmux's status-right runs this every `status-interval` (10s on macOS, 2s on    #
+# Linux), so it must never error or hang: a missing/failing `pmset`, output     #
+# that does not parse, or a host with no battery must degrade quietly rather    #
+# than breaking the status line.                                                #
 #                                                                               #
 # `pmset` is stubbed where the full helper runs. Parsers and the pure           #
 # formatter are also tested directly so the suite never depends on the host's   #

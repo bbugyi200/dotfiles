@@ -29,11 +29,11 @@
 #  cannot be read it falls back to `remaining_s`. Minutes round down, like   #
 #  roost's own countdown, and under an hour it shows `0:42`.                 #
 #                                                                            #
-#  tmux runs this every `status-interval` (2s). Without a session it forks   #
-#  nothing: the `read` builtin reads the status file. During a session it    #
-#  forks exactly one `date +%s`, since Bash 3.2 has no builtin clock. It     #
-#  deliberately does not source ~/lib/bugyi.sh. `ROOST_STATUS_FILE`          #
-#  overrides the status file path (the tests use it).                        #
+#  tmux runs this every `status-interval` (10s on macOS, 2s on Linux).       #
+#  Without a session it forks nothing: the `read` builtin reads the status   #
+#  file. During a session it forks exactly one `date +%s`, since Bash 3.2    #
+#  has no builtin clock. It deliberately does not source ~/lib/bugyi.sh.     #
+#  `ROOST_STATUS_FILE` overrides the status file path (the tests use it).    #
 #                                                                            #
 #  This must also run under the Mac's `/bin/bash` 3.2, so it avoids          #
 #  `\u`/`\U` escapes, associative arrays, `mapfile`/`readarray`,             #
