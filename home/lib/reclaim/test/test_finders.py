@@ -159,7 +159,8 @@ def test_vault_boundary_and_missing_vault(world: World) -> None:
     gone = "/tmp/reclaim-no-such-folder/vault"
     _vault(world, "a", gone, age=DAY)
     _vault(world, "b", gone, age=DAY - 60)
-    _vault(world, "c", str(world.home / "real-vault"))
+    # A fixed path: CI keeps the fake home below /tmp, which is test scratch.
+    _vault(world, "c", "/srv/reclaim-no-such-folder/vault")
     _vault(world, "d", "/tmp")
     report = scan(world, "bob-test-vaults")
     assert names(report, "bob-test-vaults") == ["a" * 64]
