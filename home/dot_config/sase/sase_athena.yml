@@ -75,6 +75,9 @@ axe:
             before admission, so a file that shrank at or below it while queued is skipped without allocating an
             agent.
           run_every: 10m
+          standing: file-size
+          runs:
+            observe: true
           inhibit_if:
             agent_clan: { name_prefix: toobig- }
           for_each:
@@ -108,6 +111,9 @@ axe:
             The job emits an update proposal followed by a polish proposal that waits on the update.
             `checkpoint: on_action_success` keeps the commit window open until the documentation refresh actually lands.
           run_every: 3h
+          standing: docs
+          runs:
+            observe: true
           trigger:
             git.commits_since:
               project: "{target.name}"
