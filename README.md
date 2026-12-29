@@ -694,6 +694,71 @@ commented out at its default; `roost config show` prints each value and its sour
 cat /var/run/roost/status
 ```
 
+## Freeing disk space
+
+Run `reclaim` on any machine. It scans for up to a minute, shows one screen and asks one
+question. Nothing is deleted before you answer.
+
+```
+ athena                                                281 GiB free of 875 GiB
+ ██████████████████████████████████████████████░░░░░░░░░░░░░░░░░░░░░  68% used
+ Last run 9 days ago deleted 3.1 GiB
+
+ SAFE                                        rebuilt when needed, or leftovers
+  1  Old npx installs             2.1 GiB   14 not used for 30 days
+  2  Python tool caches           1.6 GiB   117 in projects idle for a week
+  3  Old Claude Code versions     630 MiB   2 older, keeping the current one
+
+ YOUR CALL                                                       gone for good
+  4  Bob plugin backups           960 MiB   113 over 14 days old, newest 20 stay
+  5  Browsers and models          2.0 GiB   huggingface, idle 44 days
+
+ NEEDS SUDO
+  6  Old snap versions            420 MiB   7 disabled
+
+ SLOW                                                other tools' own cleaners
+  7  Disk sweeper                       ?   about 4 min, last ran 52 minutes ago
+  8  SASE cleanup                       ?   can take 10 minutes or more
+
+ LEFT ALONE
+      8.7 GiB  ~/tmp/old_tmp                   yours to judge, idle 71 days
+            ?  Muse chats                      incomplete session index
+
+ Enter deletes 1-3 (4.3 GiB). Choose 1 3-8, ?8 for details, or q to quit.
+ >
+```
+
+- **Enter** deletes only the Safe rows on the screen.
+- **Numbers** such as `1 3-5` delete exactly those rows. Anything that is not Safe first
+  says what you would lose and asks once more.
+- **`?4`** lists the paths, sizes and ages in row 4 and why the rule chose them.
+
+| Command                           | Does                                                        |
+| --------------------------------- | ----------------------------------------------------------- |
+| `reclaim`                         | The screen above. Without a terminal, only the preview      |
+| `reclaim apollo`                  | The same on another machine, through `ssh`                  |
+| `reclaim -n`                      | Preview only                                                |
+| `reclaim -n -v`                   | Also lists every path, and why everything else stays        |
+| `reclaim --yes`                   | Deletes the Safe rows without asking                        |
+| `reclaim --yes --only muse-chats` | Deletes what that rule offers. Repeat `--only` for more     |
+| `reclaim --json`                  | A preview for scripts, or the result when used with `--yes` |
+
+`reclaim --help` lists the rule names. With `--yes`, without a terminal or in an agent's
+shell, `reclaim` prints `sudo` commands instead of running them. It exits with 0 when
+all is well, 1 when a deletion failed or another `reclaim` is running, and 2 for bad
+arguments or when it could not check what running programs use.
+
+Every item passes the same checks when it is found and again just before it goes: a real
+path inside its rule's folder, old enough, yours, not in use, and not holding a Git
+repository. Items are first moved into `~/.local/state/reclaim/trash`, checked once
+more, then deleted. If a run is interrupted there, the next one shows what is left.
+
+**To add a rule**, write a finder in `home/lib/reclaim/finders.py` that yields a
+`Candidate` for each path, with a `check` for anything the shared guards cannot know.
+Add a `Rule` with its tier, folder and age to `rules.py`. In `test/test_finders.py`,
+cover the oldest item it keeps and the youngest it deletes. `just test-python` runs the
+tests on the default Python and on 3.9, which is what macOS ships.
+
 ## Deleting things under `/tmp`
 
 On `athena`, `/tmp` is a **32G tmpfs** — RAM-backed, shared by every numbered sase

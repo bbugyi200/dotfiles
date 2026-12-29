@@ -1,4 +1,5 @@
 tags
+lib/reclaim/test
 {{ if ne .chezmoi.fqdnHostname "bbugyi.c.googlers.com" }}
 .config/sase/sase_work.yml
 {{ end }}

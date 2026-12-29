@@ -300,7 +300,7 @@ function read_state_file() {
   local path="$1"
   local line=''
 
-  IFS= read -r line <"${path}" 2>/dev/null || [[ -n "${line}" ]] || return 1
+  IFS= read -r line 2>/dev/null <"${path}" || [[ -n "${line}" ]] || return 1
 
   parse_state_line "${line}"
 }

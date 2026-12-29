@@ -1,0 +1,17 @@
+#!/usr/bin/env -S python3 -IB
+"""Free disk space safely. The program is ../lib/reclaim; run `reclaim --help`.
+
+`python3 -I` ignores this script's folder and the user's site-packages, so the
+package is found by absolute path. `-B` avoids leaving bytecode files behind.
+"""
+
+import os
+import sys
+
+LIB = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "lib")
+
+if __name__ == "__main__":
+    sys.path.insert(0, LIB)
+    from reclaim.main import main
+
+    sys.exit(main(sys.argv[1:]))

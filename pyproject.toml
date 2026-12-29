@@ -3,6 +3,8 @@ line-length = 88
 target-version = "py312"
 exclude = ["bb/*"]
 extend-exclude = ["*.md"]
+# reclaim also runs under macOS's own Python 3.9.
+per-file-target-version = { "home/lib/reclaim/**" = "py39" }
 
 [tool.ruff.format]
 # Use black-compatible formatting

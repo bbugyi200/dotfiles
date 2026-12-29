@@ -93,7 +93,7 @@ lint-py: _setup
     @printf "\n---------- Checking Python formatting with ruff... ----------\n"
     {{ venv_bin }}/ruff format --check home/lib
     @printf "\n---------- Running mypy on Python files... ----------\n"
-    {{ venv_bin }}/mypy home/lib/xfile
+    {{ venv_bin }}/mypy home/lib/xfile home/lib/reclaim
 
 # Run Lua linters (llscheck + luacheck)
 lint-lua:
@@ -140,6 +140,9 @@ test-bash:
 test-python: _setup
     @printf "\n---------- Running Python tests using pytest... ----------\n"
     cd home/lib/xfile && ../../../{{ venv_bin }}/pytest test
+    cd home/lib/reclaim && ../../../{{ venv_bin }}/pytest test
+    @printf "\n---------- Running reclaim tests on macOS's Python version... ----------\n"
+    cd home/lib/reclaim && uv run --isolated --no-project --python 3.9 --with pytest --with pytest-cov --with pytest-asyncio pytest test
 
 # Run all checks (format check + lint + test)
 check: fmt-check lint test
