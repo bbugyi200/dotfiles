@@ -161,6 +161,15 @@ telegram:
       apollo: { bot: sase_apollo_bot }
       mac: { bot: sase_mac_bot, machine_name: kellys_mbp, host: kellys-macbook-pro }
 
+# Tailscale user logins allowed to read GET /api/v1/capacity from the loopback
+# mobile gateway without a paired device token (forwarded by Tailscale Serve via
+# Tailscale-User-Login). After a change, run `chezmoi update -a --force` and
+# restart the gateway service proc (`sase service proc restart gateway`) on each
+# machine.
+mobile_gateway:
+  capacity_logins:
+    - "bryanbugyi34@gmail.com"
+
 llm_provider:
   default_effort: xhigh
   pacing:
