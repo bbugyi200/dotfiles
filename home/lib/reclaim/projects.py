@@ -33,8 +33,14 @@ _SKIP = frozenset(
         "__pycache__",
     }
 )
-_CACHES = frozenset({".mypy_cache", ".pytest_cache", ".ruff_cache"})
 _TAG = "CACHEDIR.TAG"
+# What each tool writes at the top of its cache. People and other tools save
+# files in these folders too, and nothing would rebuild those.
+_CACHES = {
+    ".mypy_cache": re.compile(r"\d+\.\d+t?|missing_stubs"),
+    ".pytest_cache": re.compile(r"v|d|README\.md"),
+    ".ruff_cache": re.compile(r"\d+\.\d+\.\d+[a-z0-9.+-]*|content"),
+}
 _TAG_START = b"Signature: 8a477f597d28d172789f06886806bc55"
 _TRIPLE = re.compile(r"(?:arm64|aarch64|x86_64)-[a-z0-9_.-]+")
 
@@ -100,14 +106,21 @@ def _regular(path: str) -> bool:
 
 
 def _cache_check(path: str) -> Callable[[Session], str]:
-    """Tools tag their caches, so an untagged folder may be something else."""
+    """Require the tool's cache tag and nothing that the tool did not write."""
+    own = _CACHES[os.path.basename(path)]
 
     def check(session: Session) -> str:
         try:
             tag = read_quietly(os.path.join(path, _TAG), 4096)
+            names = sorted(os.listdir(path))
         except OSError:
             return "its cache tag is missing"
-        return "" if tag.startswith(_TAG_START) else "its cache tag is missing"
+        if not tag.startswith(_TAG_START):
+            return "its cache tag is missing"
+        for name in names:
+            if name not in (_TAG, ".gitignore") and not own.fullmatch(name):
+                return f"also holds {name}, which may not be rebuilt"
+        return ""
 
     return check
 

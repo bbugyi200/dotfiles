@@ -11,6 +11,11 @@ from reclaim.test.conftest import World, git, names, reasons, scan
 
 _TAG = "Signature: 8a477f597d28d172789f06886806bc55\n"
 RULE = "python-caches"
+_DATA = {
+    ".mypy_cache": "3.12/data",
+    ".pytest_cache": "v/cache/data",
+    ".ruff_cache": "0.14.2/data",
+}
 
 
 def _repo(folder: Path, ignore: str = "") -> Path:
@@ -25,7 +30,7 @@ def _cache(world: World, folder: Path, name: str, age: float = 30 * DAY) -> Path
     path = folder / name
     world.text(path / "CACHEDIR.TAG", _TAG, age)
     world.text(path / ".gitignore", "*\n", age)
-    world.file(path / "data", age)
+    world.file(path / _DATA[name], age)
     return path
 
 
@@ -48,7 +53,7 @@ def test_cache_that_git_does_not_ignore_stays(world: World) -> None:
 def test_tracked_cache_stays(world: World) -> None:
     repo = _repo(world.home / "projects/app", ".mypy_cache/\n")
     _cache(world, repo, ".mypy_cache")
-    git(repo, "add", "-f", ".mypy_cache/data")
+    git(repo, "add", "-f", ".mypy_cache/3.12/data")
     report = scan(world, RULE)
     assert reasons(report)[".mypy_cache"] == "Git tracks files inside it"
 
@@ -64,6 +69,27 @@ def test_untagged_cache_stays(world: World) -> None:
     world.file(repo / ".ruff_cache/precious")
     report = scan(world, RULE)
     assert reasons(report)[".ruff_cache"] == "its cache tag is missing"
+
+
+@pytest.mark.parametrize("name", sorted(_DATA))
+def test_cache_with_files_its_tool_did_not_write_stays(world: World, name: str) -> None:
+    repo = _repo(world.home / "projects/app")
+    cache = _cache(world, repo, name)
+    assert names(scan(world, RULE), RULE) == [name]
+    world.file(cache / "ci-evidence/report.html")
+    report = scan(world, RULE)
+    assert names(report, RULE) == []
+    assert reasons(report)[name] == "also holds ci-evidence, which may not be rebuilt"
+
+
+def test_everything_the_tools_write_is_offered(world: World) -> None:
+    repo = _repo(world.home / "projects/app")
+    world.file(_cache(world, repo, ".mypy_cache") / "missing_stubs")
+    world.file(_cache(world, repo, ".ruff_cache") / "content/old")
+    cache = _cache(world, repo, ".pytest_cache")
+    world.file(cache / "README.md")
+    world.file(cache / "d/plugin/state")
+    assert sorted(names(scan(world, RULE), RULE)) == sorted(_DATA)
 
 
 @pytest.mark.parametrize("kind", ["untracked file", "recovery ref"])

@@ -752,6 +752,8 @@ Every item passes the same checks when it is found and again just before it goes
 path inside its rule's folder, old enough, yours, not in use, and not holding a Git
 repository. Items are first moved into `~/.local/state/reclaim/trash`, checked once
 more, then deleted. If a run is interrupted there, the next one shows what is left.
+Python tool caches stay when they also hold files their tool did not write, such as
+saved CI reports.
 
 **To add a rule**, write a finder in `home/lib/reclaim/finders.py` that yields a
 `Candidate` for each path, with a `check` for anything the shared guards cannot know.
