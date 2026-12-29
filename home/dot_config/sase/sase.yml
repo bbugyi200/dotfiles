@@ -60,6 +60,7 @@ file_hooks:
     timeout: 300s
 github_orgs:
   - bbugyi200
+  - bugyi-life
   - sase-org
   - bobs-org
 repos:
