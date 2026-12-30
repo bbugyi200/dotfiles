@@ -153,6 +153,9 @@ scopes:
       {% endfor %}
     q: { body: "%q:", direct_tab: true }
     q1: "%q(0.8x$1)"
+    q2: "%q(0.6x$1)"
+    q3: "%q(0.4x$1)"
+    q4: "%q(0.2x$1)"
     qp: "%q(p=$1)"
     r: { body: "%q:$1", direct_tab: true }
     repic: "Make sure you review #[epic] for related work first and leave notes on the appropriate epic/phase bead(s) if necessary."
