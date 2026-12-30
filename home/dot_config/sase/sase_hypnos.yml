@@ -22,6 +22,8 @@ ace:
       match:
         tab: errors
       telegram: false
+  updates:
+    prebuild_rust: false
 
 memory:
   h1_title: "hypnos - Bryan Bugyi's MacBook Pro"
