@@ -464,7 +464,16 @@ alias pyfix='run_python_fixers'
 alias Q='tm-kill'
 alias q='{ sleep 0.1 && cmd_exists tm-fix-layout && tm-fix-layout; } & disown && exit'
 alias rag='cat $RECENTLY_EDITED_FILES_LOG | sudo xargs ag 2> /dev/null'
-alias reboot='sudo reboot'
+# Use a function on athena so `alias sudo='sudo -E '` never expands `sudo reboot` into `sase reboot`.
+unalias reboot 2>/dev/null || true
+_reboot_host="${HOST:-${HOSTNAME:-$(hostname -s 2>/dev/null || uname -n)}}"
+if [[ "${_reboot_host%%.*}" == "athena" ]]; then
+  reboot() { sase reboot "$@"; }
+else
+  unset -f reboot 2>/dev/null || true
+  alias reboot='sudo reboot'
+fi
+unset _reboot_host
 rgn() { rgna -g '!*_done*' -g '!*snippets*' -g '!*.git*' "$@"; }
 rgna() { rg "$@" ~/org; }
 rgz() { rg "$@" ~/org/**/*.zo; }
