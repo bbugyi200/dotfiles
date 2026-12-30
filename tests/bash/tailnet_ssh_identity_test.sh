@@ -99,8 +99,8 @@ function test_macbook_answers_to_both_aliases() {
     for target in hypnos mac; do
       config="$(effective_config "${target}")"
       assert_contains "user bbugyi" "${config}"
-      assert_contains "hostname 100.108.201.99" "${config}"
-      assert_contains "hostkeyalias hypnos.tail297af1.ts.net" "${config}"
+      assert_contains "hostname hypnos.tail297af1.ts.net" "${config}"
+      assert_not_contains "hostkeyalias " "${config}"
       assert_contains "identityfile ~/.ssh/id_rsa" "${config}"
       assert_contains "identitiesonly yes" "${config}"
       assert_contains "sendenv LC_SASE_AGENT" "${config}"

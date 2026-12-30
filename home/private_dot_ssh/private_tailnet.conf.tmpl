@@ -17,11 +17,9 @@ Host apollo-do
   User bryan
   SendEnv LC_SASE_AGENT
 
-# The MacBook. While it is being renamed to hypnos, use its fixed tailnet address
-# so that SSH does not depend on which DNS name it has.
+# Keep mac as an alias for the MacBook.
 Host hypnos mac
-  HostName 100.108.201.99
-  HostKeyAlias hypnos.tail297af1.ts.net
+  HostName hypnos.tail297af1.ts.net
   User bbugyi
   IdentityFile ~/.ssh/id_rsa
   IdentitiesOnly yes
