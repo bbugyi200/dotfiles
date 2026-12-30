@@ -415,34 +415,41 @@ task_templates:
     name: Day summary
     key: d
     draft: |
-      Summarize {yesterday} ^day-{yesterday} %o:agent %o:hide %sase: Run `bob periods brief {yesterday}` and follow it. Save only with `bob periods draft`, the one vault write this task allows. Never commit; vault sync does. Return only the word count.
+      Summarize {yesterday} ^day-{yesterday} %o:agent %o:hide
+        %sase: Run `bob periods brief {yesterday}` and follow it. Save only with `bob periods draft`, the one vault write this task allows. Never commit; vault sync does. Return only the word count.
 
       @@gtd_daily
   - id: week-review
     name: Week review
     key: w
     draft: |
-      Summarize {last-week.sunday} ^day-{last-week.sunday} %o:agent %o:hide %sase: Run `bob periods brief {last-week.sunday}` and follow it. Save only with `bob periods draft`, the one vault write this task allows. Never commit; vault sync does. Return only the word count.
+      Summarize {last-week.sunday} ^day-{last-week.sunday} %o:agent %o:hide
+        %sase: Run `bob periods brief {last-week.sunday}` and follow it. Save only with `bob periods draft`, the one vault write this task allows. Never commit; vault sync does. Return only the word count.
 
-      Draft the {last-week} review ^week-{last-week} %o:agent %o:hide ~^day-{last-week.sunday}|"starts after" %sase: Run `bob periods brief {last-week}` and follow it. Save only with `bob periods draft`, the one vault write this task allows. Never commit; vault sync does. Return only the word count.
+      Draft the {last-week} review ^week-{last-week} %o:agent %o:hide ~^day-{last-week.sunday}|"starts after"
+        %sase: Run `bob periods brief {last-week}` and follow it. Save only with `bob periods draft`, the one vault write this task allows. Never commit; vault sync does. Return only the word count.
 
       @@gtd_daily
   - id: quarter-review
     name: Quarter review
     key: r
     draft: |
-      Summarize {last-quarter.last-week.sunday} ^day-{last-quarter.last-week.sunday} %o:agent %o:hide %sase: Run `bob periods brief {last-quarter.last-week.sunday}` and follow it. Save only with `bob periods draft`, the one vault write this task allows. Never commit; vault sync does. Return only the word count.
+      Summarize {last-quarter.last-week.sunday} ^day-{last-quarter.last-week.sunday} %o:agent %o:hide
+        %sase: Run `bob periods brief {last-quarter.last-week.sunday}` and follow it. Save only with `bob periods draft`, the one vault write this task allows. Never commit; vault sync does. Return only the word count.
 
-      Draft the {last-quarter.last-week} review ^week-{last-quarter.last-week} %o:agent %o:hide ~^day-{last-quarter.last-week.sunday}|"starts after" %sase: Run `bob periods brief {last-quarter.last-week}` and follow it. Save only with `bob periods draft`, the one vault write this task allows. Never commit; vault sync does. Return only the word count.
+      Draft the {last-quarter.last-week} review ^week-{last-quarter.last-week} %o:agent %o:hide ~^day-{last-quarter.last-week.sunday}|"starts after"
+        %sase: Run `bob periods brief {last-quarter.last-week}` and follow it. Save only with `bob periods draft`, the one vault write this task allows. Never commit; vault sync does. Return only the word count.
 
-      Draft the {last-quarter} review ^quarter-{last-quarter} %o:agent %o:hide ~^week-{last-quarter.last-week}|"starts after" %sase: Run `bob periods brief {last-quarter}` and follow it. Save only with `bob periods draft`, the one vault write this task allows. Never commit; vault sync does. Return only the word count.
+      Draft the {last-quarter} review ^quarter-{last-quarter} %o:agent %o:hide ~^week-{last-quarter.last-week}|"starts after"
+        %sase: Run `bob periods brief {last-quarter}` and follow it. Save only with `bob periods draft`, the one vault write this task allows. Never commit; vault sync does. Return only the word count.
 
       @@gtd_daily
   - id: year-review
     name: Year review
     key: y
     draft: |
-      Draft the {last-year} review ^year-{last-year} %o:agent %o:hide %sase: Run `bob periods brief {last-year}` and follow it. Save only with `bob periods draft`, the one vault write this task allows. Never commit; vault sync does. Return only the word count.
+      Draft the {last-year} review ^year-{last-year} %o:agent %o:hide
+        %sase: Run `bob periods brief {last-year}` and follow it. Save only with `bob periods draft`, the one vault write this task allows. Never commit; vault sync does. Return only the word count.
 
       @@gtd_daily
 
