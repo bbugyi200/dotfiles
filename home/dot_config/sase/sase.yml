@@ -68,6 +68,18 @@ github_orgs:
   - bugyi-life
   - sase-org
   - bobs-org
+# Projects available across machines. The first `+name` launch on a machine that
+# has not registered a listed project clones and registers it automatically.
+projects:
+  # keep-sorted start
+  actstat: gh:bbugyi200/actstat
+  bob-cli: gh:bobs-org/bob-cli
+  roost: gh:bbugyi200/roost
+  sase-bob: gh:bobs-org/sase-bob
+  sase-spotify: { repo: "gh:sase-org/sase-spotify", aliases: [spotify] }
+  sase: gh:sase-org/sase
+  snipstop: gh:bbugyi200/snipstop
+  # keep-sorted end
 repos:
   linked:
     - name: chezmoi
