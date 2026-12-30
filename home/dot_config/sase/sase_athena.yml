@@ -81,7 +81,7 @@ axe:
           run_every: 10m
           standing: file-size
           runs:
-            observe: true
+            per_day: 12
           inhibit_if:
             agent_clan: { name_prefix: toobig- }
           for_each:
@@ -116,8 +116,6 @@ axe:
             `checkpoint: on_action_success` keeps the commit window open until the documentation refresh actually lands.
           run_every: 3h
           standing: docs
-          runs:
-            observe: true
           trigger:
             git.commits_since:
               project: "{target.name}"
