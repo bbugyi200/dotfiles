@@ -77,6 +77,7 @@ projects:
   bob-cli: gh:bobs-org/bob-cli
   body: gh:bugyi-life/body
   cash: gh:bugyi-life/cash
+  dev: gh:bugyi-life/dev
   fleet: { repo: "gh:bugyi-life/fleet", aliases: [tailnet] }
   gtd: gh:bugyi-life/gtd
   job: gh:bugyi-life/job
