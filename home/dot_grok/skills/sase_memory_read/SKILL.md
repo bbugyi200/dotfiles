@@ -1,30 +1,45 @@
 ---
 name: sase_memory_read
 description:
-  Guide audited SASE reference memory reads through `sase memory read`. Use when
-  instructions require reading SASE reference memory or mention the reference-memory
-  read procedure.
+  Guide audited SASE memory reads through `sase memory read` for the current project,
+  home memory, and other SASE projects or opened repos. Use when instructions require
+  reading SASE reference memory, when answering questions about another project's rules
+  or memory (even without opening its repo), or when reading an opened repo's
+  `AGENTS.md` view.
 ---
 
-Use this skill when project instructions or a prompt require reading SASE reference
-memory.
+Use this skill whenever you need to read SASE reference memory, another project's rules
+or memory (whether opened with `sase repo open` or queried without opening it), or an
+opened repository's `AGENTS.md`.
 
 A memory's **kind** — note, web, or strand — decides how it reaches an agent. A flat
-note declares `type: core` (inlined into generated agent instructions, always loaded) or
-`type: reference` (named with its description only, read on demand through this
-command); legacy `type: short` and `type: long` still parse and mean the same two
-things. A web is a keyword-addressed collection of small strand files (the bundled
-`glossary` web is one): its descriptor declares no `type:` and always inlines into the
-generated Memory Webs section (its roster too, unless the web loads its roster on demand
-— then a generated pointer names `sase memory read roster:<web>` instead), while a
-strand's body never inlines and is always read on demand.
+note declares `type: core` (inlined into generated agent instructions, always loaded for
+its own project) or `type: reference` (named with its description only, read on demand
+through this command); legacy `type: short` and `type: long` still parse and mean the
+same two things. A web is a keyword-addressed collection of small strand files (the
+bundled `glossary` web is one): its descriptor declares no `type:` and always inlines
+into the generated Memory Webs section (its roster too, unless the web loads its roster
+on demand — then a generated pointer names `sase memory read roster:<web>` instead),
+while a strand's body never inlines and is always read on demand.
 
-Core memory cannot be read with this command because it is already in context.
+Your own project's `type: core` notes and `AGENTS.md` are already in your instructions,
+so `sase memory read` refuses them. Another project's core notes and `AGENTS.md` are not
+in your context, so `sase memory read -p <project>` accepts both:
 
-`sase memory read` and `sase memory show` accept four selector shapes in one variadic
+- `AGENTS.md` prints an audited, trimmed view of that project's own rules — its linked
+  repos, core notes in full, reference-note index, memory webs as its own agents receive
+  them, and custom task types — omitting the shared SASE boilerplate you already have.
+  For a repository without `sase/memory/` (such as `sase-core`), it prints its
+  `AGENTS.md` unchanged. `AGENTS.md` batches with any other selector.
+- Foreign `type: core` notes can also be read directly by filename with `-p <project>`.
+
+`sase memory read` and `sase memory show` accept five selector shapes in one variadic
 batch, resolved together before anything is printed or logged:
 
-- a flat note name, e.g. `generated_skills.md`
+- `AGENTS.md` (with `-p <project>`), which prints another project's trimmed rules view
+  (or raw `AGENTS.md` when the repo has no `sase/memory/`)
+- a flat note name, e.g. `generated_skills.md` (including `type: core` notes when
+  reading another project with `-p`)
 - a bare web name, e.g. `glossary`, which reads every strand in that web
 - a `web:keyword` strand reference, e.g. `glossary:stitch`, resolved by canonical
   keyword, alias, or an unambiguous prefix
@@ -45,20 +60,24 @@ the default is unlimited).
 
 ## Rules
 
-- Read canonical reference memory only through `sase memory read`; it checks project
-  memory first and then home memory.
-- For another project opened with `sase repo open`, pass `-p <project>` with the name
-  its stderr hint supplies; a bare read checks only the current directory's project and
-  then home. If the hint gives the `(cd <path> && sase memory read ...)` form instead,
-  or `-p` misses a note listed in the opened repo's `AGENTS.md`, run the read from the
-  opened root without `-p`.
-- Pass a flat note path relative to `memory/` (`generated_skills.md`), a bare web name
-  (`glossary`), or a `web:keyword` strand reference (`glossary:stitch`).
+- Read canonical memory only through `sase memory read`; without `-p` it checks your own
+  project's memory first and then home memory.
+- For another project (opened with `sase repo open` or queried without opening) or an
+  opened linked or external repository, pass `-p <project>` (with or without a leading
+  `+`). `-p` resolves a checkout this run opened first, then any other enabled project's
+  registered checkout, and never falls back to home memory — read home notes without
+  `-p`.
+- Start with `sase memory read -p <project> AGENTS.md -r "<why>"` when you need another
+  project's or opened repo's core rules and reference index; batch `AGENTS.md` with
+  specific notes, rosters, or strands when you already know what you need.
+- Pass a flat note path relative to `memory/` (`generated_skills.md`), `AGENTS.md` (with
+  `-p`), a bare web name (`glossary`), a `roster:<web>` catalog read, or a `web:keyword`
+  strand reference (`glossary:stitch`).
 - Pass every selector needed in one command: the whole batch resolves before anything
   prints, so one unknown selector fails the entire request with no partial output.
 - Include a specific, non-empty reason with `--reason` or `-r`.
-- Do not read canonical reference memory files directly with shell commands or
-  file-reading tools.
+- Do not read canonical memory files or another project's `AGENTS.md` directly with
+  shell commands or file-reading tools.
 - When the note has nested reference child notes, `sase memory read` appends a
   `## Children` section listing them.
 - `sase memory show` prints the same content but records no audit event, so it is for
@@ -68,7 +87,7 @@ the default is unlimited).
 ## Command
 
 ```bash
-sase memory read <selector> [<selector> ...] --reason "<why this context is needed>"
+sase memory read [-p <project>] <selector> [<selector> ...] --reason "<why this context is needed>"
 ```
 
 Examples:
@@ -79,5 +98,7 @@ sase memory read tui_perf.md -r "Need TUI performance gotchas before changing TU
 sase memory read glossary:stitch glossary:patch -r "Need the stitch/patch vocabulary"
 sase memory read roster:glossary glossary:stitch -r "Need the glossary catalog plus the stitch term"
 sase memory read glossary -r "Need the whole glossary"
+sase memory read -p bob-cli AGENTS.md -r "Need bob-cli project rules before changing the capture queue"
+sase memory read -p +bob-cli AGENTS.md roster:decisions -r "Need bob-cli rules and decisions roster"
 sase memory read -p fleet fleet_alerting.md -r "Need the alert routing rules before changing the opened fleet repo"
 ```
