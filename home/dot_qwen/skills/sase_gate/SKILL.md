@@ -94,6 +94,27 @@ executable `command` resource in the bundle. Every command resource must start w
 gate input as JSON on stdin and must print exactly one JSON value on stdout; diagnostics
 belong on stderr. Every command's output must satisfy its option's `result_schema`.
 
+## Write Notes That Scan
+
+A reviewer reads the notes top to bottom, often from another task. Write them so the
+decision is clear after the first line:
+
+- Lead with what approving does, and put the action early in that sentence. The inbox
+  row shortens the first note to 50 characters, including the ellipsis.
+- Give each note one idea in at most three sentences. Each note becomes its own
+  paragraph.
+- Open a note with a short label when it has a clear role: `Safety:`, `Rollback:`, or
+  `If you decline:`. The label is highlighted.
+- Put facts in one note, one `Label: value` per line. They line up as a table. Shorten a
+  commit to 12 characters when that is unambiguous, but keep the exact identifier when
+  the reviewer has to verify or copy it.
+- Start steps with `1.` and list items with `-`. Put commands and names in backticks.
+- Move long supporting detail into a `preview` resource referenced by
+  `presentation.preview`. Keep the decision and its consequences in the notes.
+
+Notes stay plain strings, and every character is shown as written. Closed code fences
+and `**bold**` are styled too. All other Markdown stays literal.
+
 ## Declare Inputs And Actions
 
 When an option's command needs a real value — not just free-text feedback — declare it
@@ -168,7 +189,12 @@ separate rejection path:
     "panel": "deployments",
     "panel_icon": "🚀",
     "sender": "deployment-confirmation",
-    "notes": ["Restart example.service now?", "Select whether to verify it afterward."],
+    "notes": [
+      "Approving restarts `example.service` and drops its open connections.",
+      "Service: example.service\nReason: its configuration changed\nDowntime: about 5 seconds",
+      "Health check: selected by default. Clear it to restart without verifying.",
+      "If you decline: the service keeps running with its old configuration."
+    ],
     "tags": ["deployment", "confirmation"],
     "chip": { "glyph": "🚀", "label": "deploy", "color": "#5FD75F" }
   },

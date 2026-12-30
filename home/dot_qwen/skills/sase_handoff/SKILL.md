@@ -51,8 +51,6 @@ Do not hand off for:
 
 - `-f, --fresh` — successor starts with a clean context window. Default: prefix
   `#fork:<this agent>` so the successor inherits this chat.
-- Use `#fork(<this agent>, target=turn)` when the successor should inherit history only
-  through this agent's current turn.
 - `-j, --json` — print a machine-readable hand-off summary instead of the rich one.
 - `-m, --model MODEL` — model or alias for the successor (`opus`, `opus@high`, `sonnet`,
   `codex/gpt-5`). Default: inherit this agent's model.
@@ -65,8 +63,12 @@ Do not hand off for:
 
 ## Hazards
 
-- The handoff prompt is re-parsed by the successor: `%` directives and `#` references in
-  it are live. Fence any literal `%` or `#` syntax you do not want expanded.
+- The handoff prompt reaches the successor literally. Text like `+sase`, `#commit ...`,
+  or `%model:opus ...` will not route or expand anything, so mentioning a project,
+  `#412`, or a directive in it is safe. Route with `--model`, `--name`, and `--fresh`.
+- `@path` is not inlined either. Name the file and tell the successor to read it.
+- A prompt that opens with a project tag, macro, or directive is refused. Write the
+  instructions out, or put the token in backticks to mention it.
 - The successor runs in the same workspace with the same uncommitted changes and the
   same Patch, so the handoff prompt needs no workspace reference.
 - A non-zero exit means nothing was handed off — this agent is still running and should

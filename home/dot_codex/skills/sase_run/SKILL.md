@@ -87,6 +87,9 @@ workspace reference:
   name (`#gh:my_change`) only when the agent must continue that existing PR branch, or
   `#gh:@agent` to target the Patch created by the named agent. Patches, `owner/repo`,
   `@agent`, and new projects keep their `#gh:`/`#git:` spelling.
+- Put the reference at the start of its `---` segment or `%{a | b}` branch. Only
+  whitespace, directives, and macro references may come before it. A reference after
+  other text would still pick the workspace, so the request is refused.
 - A prompt with no workspace reference defaults to `#git:home`, which is usually wrong
   for repo work.
 - Session-attach launches (`%i(suffix, session=parent)`) inherit the parent's workspace
@@ -118,7 +121,7 @@ into that tribe after the waiting launch. Think hard about whether you need it:
 they can inject prompt text, run python/bash steps, set environment variables, and split
 work across multiple agents. Rollover workflows `#commit`, `#propose`, and `#pr(<name>)`
 control how the launched agent's changes land. Discover what is available with
-`sase macro list`; preview a prompt's expansion with `sase macro expand '<prompt>'`.
+`sase macro list`; read one with `sase macro show <name>`.
 
 `#fork:<agent>` continues from one agent's chat. `#fork:<clan>` injects every clan
 member's sanitized prompts plus reply outcome, model, launch time, size statistics, and
@@ -132,19 +135,21 @@ whole session when `parent` is bare, or for that one member when `parent` is an 
 
 ### Literal Directive Text
 
-The requested prompt is re-parsed at dispatch: every `%` directive and `#` reference
-anywhere in it is live, even mid-sentence. A stray `#git:<ref>` in prose silently
-re-targets the workspace; a stray `%m` mention fails the launch after approval. When the
-prompt must show prompt syntax literally (docs, demos, tests):
+The requested prompt is parsed again at dispatch: every `+<project>` tag, `%` directive,
+and `#` reference in it is live, even mid-sentence. A stray `%m` mention fails the
+launch after approval. To mention prompt syntax without using it:
 
-- Put the literal syntax in a fenced code block; fenced content is never parsed.
+- Put the token in backticks: `` `+<project>` ``, `` `#commit` ``, `` `%model` ``.
+  Inline code is never parsed.
+- Put longer examples in a fenced code block, which is never parsed either.
 - Or enclose a prose region between `%macros_enabled:false` and `%macros_enabled:true`
   marker lines; the markers are stripped before the launched agent sees the prompt.
 - Otherwise name the syntax in words ("the model directive") instead of writing the
   token.
 
-Always preflight with `sase macro expand '<prompt>'`: it must succeed and report only
-the directives and references you intended.
+Do not preflight with `sase macro expand`: it can run workflow setup steps, including
+`#gh` ones that change a workspace. `sase launch request` checks the prompt without
+running anything.
 
 ## Requester Continuation
 
