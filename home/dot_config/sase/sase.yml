@@ -74,6 +74,12 @@ projects:
   # keep-sorted start
   actstat: gh:bbugyi200/actstat
   bob-cli: gh:bobs-org/bob-cli
+  body: gh:bugyi-life/body
+  cash: gh:bugyi-life/cash
+  fleet: { repo: "gh:bugyi-life/fleet", aliases: [tailnet] }
+  gtd: gh:bugyi-life/gtd
+  job: gh:bugyi-life/job
+  love: gh:bugyi-life/love
   roost: gh:bbugyi200/roost
   sase-bob: gh:bobs-org/sase-bob
   sase-spotify: { repo: "gh:sase-org/sase-spotify", aliases: [spotify] }
