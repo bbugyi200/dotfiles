@@ -170,6 +170,20 @@ end
 -- Forward declaration: defined below with display_path.
 local display_path
 
+local function has_saved_clip(session)
+	return type(session) == "table" and type(session.mp4) == "string" and session.mp4 ~= ""
+end
+
+local function unsaved_failure_reason(session, failed)
+	if not failed or has_saved_clip(session) then
+		return nil
+	end
+	if type(session) == "table" and type(session.error) == "string" and session.error ~= "" then
+		return session.error
+	end
+	return nil
+end
+
 local function notify_terminal_session(model, effects, session, event)
 	local acked = type(session.acked) == "table" and session.acked.notified == true
 	model.notifiedSessions = model.notifiedSessions or {}
@@ -183,7 +197,10 @@ local function notify_terminal_session(model, effects, session, event)
 	if baseline == nil and model.session and model.session.id == session.id then
 		baseline = model.clipboardBaseline
 	end
-	local copied = M.clipboardDecision(baseline, event and event.clipboard_change_count, recovered)
+	local failed = session.status == "failed" or notification_context.failed == true
+	local unsaved_failure = unsaved_failure_reason(session, failed) ~= nil
+	local copied = not unsaved_failure
+		and M.clipboardDecision(baseline, event and event.clipboard_change_count, recovered)
 	notification_context.copied = copied
 	if copied then
 		local tilde = display_path(session)
@@ -1060,7 +1077,12 @@ function M.notification(session, context)
 	local copied = context.copied == true
 	local body
 	if failed then
-		body = "Saved locally: " .. tilde .. " · Retry from the menu bar"
+		local reason = unsaved_failure_reason(session, failed)
+		if reason ~= nil then
+			body = "No clip saved: " .. reason
+		else
+			body = "Saved locally: " .. tilde .. " · Retry from the menu bar"
+		end
 	else
 		if session.stop_reason == "cap" then
 			details = "Stopped at " .. M.formatElapsed(session.duration_s or M.CAP_SECONDS) .. " cap · " .. details

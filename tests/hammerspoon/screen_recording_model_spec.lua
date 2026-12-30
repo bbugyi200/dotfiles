@@ -408,6 +408,53 @@ describe("screen recording reducer", function()
 		assert.is_nil(effect_of(effects, "ack"))
 	end)
 
+	it("suppresses clipboard copy and names the reason when a failed capture saved no clip", function()
+		for _, mp4_value in ipairs({ false, "" }) do
+			local failed_session = status_session({
+				id = "unsaved",
+				name = "20261115_142233",
+				status = "failed",
+				mp4 = mp4_value ~= false and mp4_value or nil,
+				error = "raw has no video stream (truncated capture)",
+				hosts = { apollo = "pending", athena = "pending" },
+			})
+			local shipping = state("shipping", { session = { id = "unsaved" }, clipboardBaseline = 7 })
+			local failed_state, effects = model.reduce(shipping, {
+				type = "status_refresh",
+				status = { state = "idle", sessions = { failed_session } },
+				clipboard_change_count = 7,
+			}, 60)
+			assert.equals("failed", failed_state.state)
+			assert.is_nil(effect_of(effects, "copy_path"))
+			local notified = assert(effect_of(effects, "notify"))
+			assert.equals("Recording not uploaded", notified.notification.title)
+			assert.equals("No clip saved: raw has no video stream (truncated capture)", notified.notification.body)
+			assert.equals("~/tmp/screencasts/20261115_142233.mp4", notified.notification.copy_path)
+		end
+
+		local saved_failed = status_session({
+			id = "saved-failed",
+			name = "20261115_142233",
+			status = "failed",
+			mp4 = "/Users/bbugyi/tmp/screencasts/20261115_142233.mp4",
+			error = "upload failed (apollo: failed, athena: failed)",
+			hosts = { apollo = "failed", athena = "failed" },
+		})
+		local shipping_saved = state("shipping", { session = { id = "saved-failed" }, clipboardBaseline = 7 })
+		local _, saved_effects = model.reduce(shipping_saved, {
+			type = "status_refresh",
+			status = { state = "idle", sessions = { saved_failed } },
+			clipboard_change_count = 7,
+		}, 60)
+		local copied = assert(effect_of(saved_effects, "copy_path"))
+		assert.equals("~/tmp/screencasts/20261115_142233.mp4", copied.path)
+		local saved_notified = assert(effect_of(saved_effects, "notify"))
+		assert.equals(
+			"Saved locally: ~/tmp/screencasts/20261115_142233.mp4 · Retry from the menu bar",
+			saved_notified.notification.body
+		)
+	end)
+
 	it("requests orphan recovery and ignores subsequent duplicate recovery requests", function()
 		local orphan = status_session({
 			id = "orphan",
@@ -1002,6 +1049,68 @@ describe("screen recording presentation helpers", function()
 		assert.is_truthy(failed.body:find("Retry from the menu bar", 1, true))
 		assert.is_truthy(failed.body:find("~/tmp/screencasts/clip.mp4", 1, true))
 		assert.equals("~/tmp/screencasts/clip.mp4", failed.copy_path)
+	end)
+
+	it("names the failure reason when no clip was saved and keeps the saved-clip wording otherwise", function()
+		local omitted_mp4 = model.notification({
+			id = "s1",
+			name = "20261115_142233",
+			status = "failed",
+			error = "raw has no video stream (truncated capture)",
+			hosts = { apollo = "pending", athena = "pending" },
+		}, {})
+		assert.equals("failed", omitted_mp4.kind)
+		assert.equals("Recording not uploaded", omitted_mp4.title)
+		assert.equals("No clip saved: raw has no video stream (truncated capture)", omitted_mp4.body)
+		assert.equals("~/tmp/screencasts/20261115_142233.mp4", omitted_mp4.copy_path)
+
+		local empty_mp4 = model.notification({
+			id = "s2",
+			name = "20261115_142233",
+			status = "failed",
+			mp4 = "",
+			error = "raw has no video stream (truncated capture)",
+			hosts = { apollo = "pending", athena = "pending" },
+		}, {})
+		assert.equals("failed", empty_mp4.kind)
+		assert.equals("Recording not uploaded", empty_mp4.title)
+		assert.equals("No clip saved: raw has no video stream (truncated capture)", empty_mp4.body)
+		assert.equals("~/tmp/screencasts/20261115_142233.mp4", empty_mp4.copy_path)
+
+		local saved_mp4 = model.notification({
+			id = "s3",
+			name = "20261115_142233",
+			status = "failed",
+			mp4 = "/Users/bbugyi/tmp/screencasts/20261115_142233.mp4",
+			error = "upload failed (apollo: failed, athena: failed)",
+			hosts = { apollo = "failed", athena = "failed" },
+		}, {})
+		assert.equals("Saved locally: ~/tmp/screencasts/20261115_142233.mp4 · Retry from the menu bar", saved_mp4.body)
+		assert.equals("~/tmp/screencasts/20261115_142233.mp4", saved_mp4.copy_path)
+
+		local saved_mov = model.notification({
+			id = "s4",
+			name = "20261115_142233",
+			status = "failed",
+			mp4 = "/Users/bbugyi/tmp/screencasts/20261115_142233.mov",
+			error = "upload failed (apollo: failed, athena: failed)",
+			hosts = { apollo = "failed", athena = "failed" },
+		}, {})
+		assert.equals("Saved locally: ~/tmp/screencasts/20261115_142233.mov · Retry from the menu bar", saved_mov.body)
+		assert.equals("~/tmp/screencasts/20261115_142233.mov", saved_mov.copy_path)
+
+		local empty_error = model.notification({
+			id = "s5",
+			name = "20261115_142233",
+			status = "failed",
+			mp4 = "",
+			error = "",
+			hosts = { apollo = "failed", athena = "failed" },
+		}, {})
+		assert.equals(
+			"Saved locally: ~/tmp/screencasts/20261115_142233.mp4 · Retry from the menu bar",
+			empty_error.body
+		)
 	end)
 end)
 

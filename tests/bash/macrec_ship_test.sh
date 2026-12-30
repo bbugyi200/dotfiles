@@ -23,6 +23,7 @@ function set_up() {
   FFMPEG_FAIL_VT="0"
   FFMPEG_FAIL_COPY="0"
   FFMPEG_FAIL_KEYS="0"
+  FFMPEG_FAIL_PROBE="0"
   SSH_FAIL_HOST=""
   SCP_FAIL_HOST=""
   DF_FREE_APOLLO_KB="20000000"
@@ -42,7 +43,6 @@ function set_up() {
   export MACREC_SHIP_RETRY_DELAY=0
   export MACREC_SHIP_ACK_WAIT=0.3
   export MACREC_SHIP_POLL_INTERVAL=0.02
-  export MACREC_SHIP_TOLERANCE=2.0
 
   write_ffprobe_stub
   write_ffmpeg_stub
@@ -93,6 +93,12 @@ for a in "$@"; do
   last="$a"
 done
 joined=" $* "
+if [[ "${joined}" == *" -f null "* ]]; then
+  if [[ "${FFMPEG_FAIL_PROBE:-0}" == "1" ]]; then
+    exit 1
+  fi
+  exit 0
+fi
 if [[ "${joined}" == *"scale=640"* ]]; then
   mkdir -p "$(dirname "${last}")"
   printf 'fake-poster\n' >"${last}"
@@ -249,7 +255,6 @@ function run_ship() {
     MACREC_SHIP_RETRY_DELAY=0 \
     MACREC_SHIP_ACK_WAIT=0.3 \
     MACREC_SHIP_POLL_INTERVAL=0.02 \
-    MACREC_SHIP_TOLERANCE=2.0 \
     FFPROBE_DURATION="${FFPROBE_DURATION}" \
     FFPROBE_DIMS="${FFPROBE_DIMS}" \
     FFPROBE_AUDIO="${FFPROBE_AUDIO}" \
@@ -258,6 +263,7 @@ function run_ship() {
     FFMPEG_FAIL_VT="${FFMPEG_FAIL_VT}" \
     FFMPEG_FAIL_COPY="${FFMPEG_FAIL_COPY}" \
     FFMPEG_FAIL_KEYS="${FFMPEG_FAIL_KEYS}" \
+    FFMPEG_FAIL_PROBE="${FFMPEG_FAIL_PROBE}" \
     SSH_FAIL_HOST="${SSH_FAIL_HOST}" \
     SCP_FAIL_HOST="${SCP_FAIL_HOST}" \
     DF_FREE_APOLLO_KB="${DF_FREE_APOLLO_KB}" \
@@ -365,6 +371,8 @@ function test_both_hosts_down_fails_and_keeps_raw() {
   assert_file_exists "${TEST_HOME}/tmp/screencasts/.macrec/sessions/s1/raw.mov"
   assert_file_exists "${TEST_HOME}/tmp/screencasts/20261115_142233.mp4"
   assert_contains "Recording not uploaded" "$(cat "${TEST_TMP}/osascript.args")"
+  assert_equals "Saved locally: ~/tmp/screencasts/20261115_142233.mp4 · Retry from the menu bar" \
+    "$(tail -n 1 "${TEST_TMP}/osascript.args")"
 }
 
 function test_apollo_low_disk_skips_with_reason() {
@@ -438,6 +446,132 @@ function test_truncated_raw_fails_with_raw_kept() {
   assert_file_exists "${TEST_HOME}/tmp/screencasts/.macrec/sessions/s1/raw.mov"
   assert_not_contains "scp|" "$(cat "${EVENT_LOG}")"
   assert_contains "Recording not uploaded" "$(cat "${TEST_TMP}/osascript.args")"
+  assert_equals "No clip saved: raw has no video stream (truncated capture)" \
+    "$(tail -n 1 "${TEST_TMP}/osascript.args")"
+}
+
+function test_slow_start_gap_ships_and_logs_gap() {
+  FFPROBE_DURATION="38"
+  make_session s1
+  run_ship --session s1
+  assert_equals "0" "${RUN_RC}"
+  assert_equals "done" "$(sget s1 '.status')"
+  assert_equals "ok" "$(sget s1 '.hosts.apollo')"
+  assert_equals "ok" "$(sget s1 '.hosts.athena')"
+  assert_equals "" "$(sget s1 '.error')"
+  assert_file_exists "${TEST_TMP}/remote/apollo/home/tmp/screencasts/20261115_142233.mp4"
+  assert_file_exists "${TEST_TMP}/remote/athena/home/tmp/screencasts/20261115_142233.mp4"
+  assert_contains "gap=4.000" "$(cat "${TEST_HOME}/tmp/screencasts/.macrec/macrec.log")"
+  assert_contains " -map 0:v:0 -frames:v 1 -abort_on empty_output -f null -" "$(cat "${EVENT_LOG}")"
+}
+
+function test_retry_recovers_old_truncated_failure_with_gap() {
+  FFPROBE_DURATION="38"
+  make_session s1
+  local sdir="${TEST_HOME}/tmp/screencasts/.macrec/sessions/s1"
+  jq '.status = "failed" | .error = "raw is truncated (duration 38s, wall 42.000s)"' \
+    "${sdir}/session.json" >"${sdir}/session.json.tmp"
+  mv "${sdir}/session.json.tmp" "${sdir}/session.json"
+  run_ship --session s1 --retry
+  assert_equals "0" "${RUN_RC}"
+  assert_equals "done" "$(sget s1 '.status')"
+  assert_equals "ok" "$(sget s1 '.hosts.apollo')"
+  assert_equals "ok" "$(sget s1 '.hosts.athena')"
+  assert_equals "" "$(sget s1 '.error')"
+  assert_file_not_exists "${sdir}/raw.mov"
+  assert_file_exists "${TEST_TMP}/remote/apollo/home/tmp/screencasts/20261115_142233.mp4"
+  assert_file_exists "${TEST_TMP}/remote/athena/home/tmp/screencasts/20261115_142233.mp4"
+  assert_contains "gap=4.000" "$(cat "${TEST_HOME}/tmp/screencasts/.macrec/macrec.log")"
+}
+
+function test_unreadable_duration_fails_with_raw_kept() {
+  FFPROBE_DURATION="N/A"
+  make_session s1
+  run_ship --session s1
+  assert_equals "1" "${RUN_RC}"
+  assert_equals "failed" "$(sget s1 '.status')"
+  assert_equals "raw has no readable duration (truncated capture)" "$(sget s1 '.error')"
+  assert_file_exists "${TEST_HOME}/tmp/screencasts/.macrec/sessions/s1/raw.mov"
+  assert_not_contains "scp|" "$(cat "${EVENT_LOG}")"
+  assert_equals "No clip saved: raw has no readable duration (truncated capture)" \
+    "$(tail -n 1 "${TEST_TMP}/osascript.args")"
+}
+
+function test_zero_duration_fails_with_raw_kept() {
+  FFPROBE_DURATION="0"
+  make_session s1
+  run_ship --session s1
+  assert_equals "1" "${RUN_RC}"
+  assert_equals "failed" "$(sget s1 '.status')"
+  assert_equals "raw has no recorded frames" "$(sget s1 '.error')"
+  assert_file_exists "${TEST_HOME}/tmp/screencasts/.macrec/sessions/s1/raw.mov"
+  assert_not_contains "scp|" "$(cat "${EVENT_LOG}")"
+  assert_equals "No clip saved: raw has no recorded frames" \
+    "$(tail -n 1 "${TEST_TMP}/osascript.args")"
+}
+
+function test_undecodable_frame_fails_with_raw_kept() {
+  FFPROBE_DURATION="12.5"
+  FFMPEG_FAIL_PROBE="1"
+  make_session s1
+  run_ship --session s1
+  assert_equals "1" "${RUN_RC}"
+  assert_equals "failed" "$(sget s1 '.status')"
+  assert_equals "raw has no recorded frames" "$(sget s1 '.error')"
+  assert_file_exists "${TEST_HOME}/tmp/screencasts/.macrec/sessions/s1/raw.mov"
+  assert_not_contains "scp|" "$(cat "${EVENT_LOG}")"
+  assert_contains " -map 0:v:0 -frames:v 1 -abort_on empty_output -f null -" "$(cat "${EVENT_LOG}")"
+  assert_equals "No clip saved: raw has no recorded frames" \
+    "$(tail -n 1 "${TEST_TMP}/osascript.args")"
+}
+
+function test_missing_ffmpeg_skips_probe_and_ships_raw_mov() {
+  REAL_FFMPEG="${TEST_TMP}/missing-ffmpeg"
+  make_session s1
+  run_ship --session s1
+  assert_equals "0" "${RUN_RC}"
+  assert_equals "done" "$(sget s1 '.status')"
+  assert_file_exists "${TEST_HOME}/tmp/screencasts/20261115_142233.mov"
+  assert_contains ".mov" "$(sget s1 '.mp4')"
+  assert_file_exists "${TEST_TMP}/remote/apollo/home/tmp/screencasts/20261115_142233.mov"
+  assert_file_exists "${TEST_TMP}/remote/athena/home/tmp/screencasts/20261115_142233.mov"
+}
+
+function test_real_decode_probe_accepts_valid_and_rejects_damaged_media() {
+  REAL_FFMPEG="$(command -v ffmpeg || true)"
+  REAL_FFPROBE="$(command -v ffprobe || true)"
+  if [[ -z "${REAL_FFMPEG}" || -z "${REAL_FFPROBE}" ]]; then
+    bashunit::skip "ffmpeg and ffprobe are required for the real decode probe regression"
+    return
+  fi
+  local valid_mov="${TEST_TMP}/valid.mov"
+  local damaged_mov="${TEST_TMP}/damaged.mov"
+  "${REAL_FFMPEG}" -v error -f lavfi -i "color=size=64x64:rate=10:duration=1.0" \
+    -c:v libx264 -threads 1 -movflags +faststart "${valid_mov}"
+  assert_equals "0" "$?"
+  cp "${valid_mov}" "${damaged_mov}"
+  perl -0777 -i -pe 'my $i = index($_, "mdat"); die "no mdat" if $i < 0; $_ = substr($_, 0, $i + 8);' "${damaged_mov}"
+  assert_equals "0" "$?"
+  assert_contains "video" "$("${REAL_FFPROBE}" -v error -show_entries stream=codec_type -of csv=p=0 "${damaged_mov}" 2>/dev/null)"
+  assert_not_equals "" "$("${REAL_FFPROBE}" -v error -show_entries format=duration -of default=nw=1:nk=1 "${damaged_mov}" 2>/dev/null)"
+
+  make_session real_valid
+  cp "${valid_mov}" "${TEST_HOME}/tmp/screencasts/.macrec/sessions/real_valid/raw.mov"
+  run_ship --session real_valid --no-notify
+  assert_equals "0" "${RUN_RC}"
+  assert_equals "done" "$(sget real_valid '.status')"
+  assert_file_exists "${TEST_TMP}/remote/apollo/home/tmp/screencasts/20261115_142233.mp4"
+  assert_file_exists "${TEST_TMP}/remote/athena/home/tmp/screencasts/20261115_142233.mp4"
+
+  : >"${EVENT_LOG}"
+  make_session real_damaged
+  cp "${damaged_mov}" "${TEST_HOME}/tmp/screencasts/.macrec/sessions/real_damaged/raw.mov"
+  run_ship --session real_damaged --no-notify
+  assert_equals "1" "${RUN_RC}"
+  assert_equals "failed" "$(sget real_damaged '.status')"
+  assert_equals "raw has no recorded frames" "$(sget real_damaged '.error')"
+  assert_file_exists "${TEST_HOME}/tmp/screencasts/.macrec/sessions/real_damaged/raw.mov"
+  assert_not_contains "scp|" "$(cat "${EVENT_LOG}")"
 }
 
 function test_retry_publishes_only_failed_hosts_without_reencoding() {
@@ -469,6 +603,7 @@ function test_import_builds_session_and_ships() {
   assert_file_exists "${TEST_HOME}/tmp/screencasts/acceptance_77.mp4"
   assert_contains "acceptance_77" "$(cat "${STDOUT_FILE}")"
   assert_contains "scp|apollo|" "$(cat "${EVENT_LOG}")"
+  assert_not_contains " -f null " "$(cat "${EVENT_LOG}")"
   assert_equals "" "$(cat "${STDERR_FILE}")"
 }
 

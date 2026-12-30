@@ -27,7 +27,6 @@ PGREP_BIN="${PGREP_BIN:-/usr/bin/pgrep}"
 SSH_OPTS=(-o BatchMode=yes -o ConnectTimeout=8 -o ConnectionAttempts=1 -o ServerAliveInterval=15 -o ServerAliveCountMax=4)
 
 # Spike parameters (fleet runbook mac/screen-recording-2026-11.md).
-DURATION_TOLERANCE="${MACREC_SHIP_TOLERANCE:-2.0}"
 APOLLO_MIN_FREE_KB=$((5 * 1024 * 1024))
 PRUNE_LIMIT_BYTES=$((2 * 1024 * 1024 * 1024))
 RETRY_DELAY="${MACREC_SHIP_RETRY_DELAY:-5}"
@@ -155,6 +154,10 @@ set_status() {
 	session_set "$1" '.status = $status' --arg status "$2"
 }
 
+fail_session() {
+	session_set "$1" '.status = "failed" | .error = $e' --arg e "$2"
+}
+
 # Mirrors screen_recording_model.formatElapsed: M:SS from floor(seconds).
 format_elapsed() {
 	awk -v d="$1" 'BEGIN {
@@ -251,6 +254,23 @@ ffprobe_has_audio() {
 	out="$("$FFPROBE_BIN" -v error -show_entries stream=codec_type \
 		-of csv=p=0 "$1" 2>/dev/null || true)"
 	printf '%s' "$out" | grep -q '^audio$'
+}
+
+ffmpeg_available() {
+	if [ -z "$FFMPEG_BIN" ]; then
+		return 1
+	fi
+	case "$FFMPEG_BIN" in
+	*/*) [ -f "$FFMPEG_BIN" ] && [ -x "$FFMPEG_BIN" ] ;;
+	*) command -v "$FFMPEG_BIN" >/dev/null 2>&1 ;;
+	esac
+}
+
+# True when ffmpeg decodes at least one frame from the primary video stream.
+ffmpeg_decodes_frame() {
+	"$FFMPEG_BIN" -hide_banner -loglevel error -i "$1" \
+		-map 0:v:0 -frames:v 1 -abort_on empty_output -f null - \
+		</dev/null >/dev/null 2>&1
 }
 
 # resolve_final <stem> <ext> — first non-colliding ~/tmp/screencasts name.
@@ -593,7 +613,8 @@ notify_stage() {
 	athena_status="$(session_get "$dir" '.hosts.athena // "pending"')"
 	apollo_detail="$(session_get "$dir" '.host_detail.apollo // ""')"
 	athena_detail="$(session_get "$dir" '.host_detail.athena // ""')"
-	mp4="$(session_get "$dir" '.mp4 // ""')"
+	mp4="$(session_get "$dir" 'if (.mp4 | type) == "string" then .mp4 else "" end')"
+	err="$(session_get "$dir" 'if (.error | type) == "string" then .error else "" end')"
 	name="$(session_get "$dir" '.name // ""')"
 	if [ -n "$mp4" ]; then
 		base="$(basename "$mp4")"
@@ -610,7 +631,11 @@ notify_stage() {
 	details="$(format_elapsed "$duration") · $(format_bytes "$bytes") · ${label}"
 	if [ "$status" = "failed" ]; then
 		title="Recording not uploaded"
-		body="Saved locally: ${path} · Retry from the menu bar"
+		if [ -z "$mp4" ] && [ -n "$err" ]; then
+			body="No clip saved: ${err}"
+		else
+			body="Saved locally: ${path} · Retry from the menu bar"
+		fi
 		subtitle="$details"
 	else
 		if [ "$recovered" = "true" ]; then
@@ -644,33 +669,46 @@ notify_stage() {
 	return 0
 }
 
-# Finalizing: the raw file must hold a video stream whose duration covers
-# the recorded wall clock within the spike's tolerance.
+# Finalizing: require a readable video stream with positive duration and (for
+# recorder sessions when ffmpeg is available) at least one decodable frame.
+# Wall-clock time includes recorder launch, startup, and shutdown latency (or
+# long delays before orphan recovery), so the wall-minus-duration gap is logged
+# for diagnosis only and must not gate the upload.
 finalize_stage() {
 	dir="$1"
 	raw="${dir}/raw.mov"
 	set_status "$dir" finalizing
 	if [ ! -s "$raw" ]; then
-		set_status "$dir" failed
-		session_set "$dir" '.error = "raw is missing or empty"'
+		fail_session "$dir" "raw is missing or empty"
 		log_line "finalize ${dir}: raw missing or empty"
 		return 1
 	fi
 	if ! ffprobe_video_ok "$raw"; then
-		set_status "$dir" failed
-		session_set "$dir" '.error = "raw has no video stream (truncated capture)"'
+		fail_session "$dir" "raw has no video stream (truncated capture)"
 		log_line "finalize ${dir}: no video stream"
 		return 1
 	fi
 	duration="$(ffprobe_duration "$raw" | tr -d ' \n')"
 	case "$duration" in
 	'' | *[!0-9.]* | . | *.*.*)
-		set_status "$dir" failed
-		session_set "$dir" '.error = "raw has no readable duration (truncated capture)"'
+		fail_session "$dir" "raw has no readable duration (truncated capture)"
 		log_line "finalize ${dir}: unreadable duration"
 		return 1
 		;;
 	esac
+	if ! perl_ge "$duration" "0.001"; then
+		fail_session "$dir" "raw has no recorded frames"
+		log_line "finalize ${dir}: zero duration duration=${duration}"
+		return 1
+	fi
+	stop_reason="$(session_get "$dir" '.stop_reason // ""')"
+	if [ "$stop_reason" != "import" ] && ffmpeg_available; then
+		if ! ffmpeg_decodes_frame "$raw"; then
+			fail_session "$dir" "raw has no recorded frames"
+			log_line "finalize ${dir}: no decodable video frame"
+			return 1
+		fi
+	fi
 	started="$(session_get "$dir" '.started_at // empty')"
 	ended="$(session_get "$dir" '.ended_at // empty')"
 	if [ -z "$ended" ] || [ "$ended" = "null" ]; then
@@ -679,20 +717,9 @@ finalize_stage() {
 		started="$(session_get "$dir" '.started_at // empty')"
 	fi
 	wall="$(perl_sub "$ended" "${started:-$ended}")"
-	bound="$(perl_sub "$wall" "$DURATION_TOLERANCE")"
-	if perl_ge "$bound" "0"; then
-		:
-	else
-		bound="0"
-	fi
-	if ! perl_ge "$duration" "$bound"; then
-		set_status "$dir" failed
-		session_set "$dir" '.error = $e' --arg e "raw is truncated (duration ${duration}s, wall ${wall}s)"
-		log_line "finalize ${dir}: truncated duration=${duration} wall=${wall}"
-		return 1
-	fi
+	gap="$(perl_sub "$wall" "$duration")"
 	session_set "$dir" '.duration_s = $d' --argjson d "$duration"
-	log_line "finalize ${dir}: ok duration=${duration} wall=${wall}"
+	log_line "finalize ${dir}: ok duration=${duration} wall=${wall} gap=${gap}"
 	return 0
 }
 
@@ -704,20 +731,17 @@ encode_stage() {
 	set_status "$dir" encoding
 	stem="$(session_get "$dir" '.name')"
 	if [ -z "$stem" ] || [ "$stem" = "null" ]; then
-		set_status "$dir" failed
-		session_set "$dir" '.error = "session has no name"'
+		fail_session "$dir" "session has no name"
 		return 1
 	fi
 	final=""
 	if ! final="$(encode_raw "$raw" "$stem")"; then
-		set_status "$dir" failed
-		session_set "$dir" '.error = "encoding failed on every encoder"'
+		fail_session "$dir" "encoding failed on every encoder"
 		log_line "encode ${dir}: every encoder failed"
 		return 1
 	fi
 	if ! valid_basename "$final"; then
-		set_status "$dir" failed
-		session_set "$dir" '.error = "encoder produced an unsafe name"'
+		fail_session "$dir" "encoder produced an unsafe name"
 		return 1
 	fi
 	final_stem="${final%.*}"
@@ -783,8 +807,7 @@ upload_stage() {
 	set_status "$dir" uploading
 	mp4="$(session_get "$dir" '.mp4 // ""')"
 	if [ -z "$mp4" ] || [ "$mp4" = "null" ] || [ ! -s "$mp4" ]; then
-		set_status "$dir" failed
-		session_set "$dir" '.error = "no local MP4 to upload"'
+		fail_session "$dir" "no local MP4 to upload"
 		return 1
 	fi
 	base="$(basename "$mp4")"
@@ -849,13 +872,11 @@ upload_stage() {
 	fi
 	log_line "upload ${dir}: apollo=${apollo_status} athena=${athena_status}"
 	if [ "$ok_count" -gt 0 ]; then
-		set_status "$dir" "done"
-		session_set "$dir" '.error = ""'
+		session_set "$dir" '.status = "done" | .error = ""'
 		rm -f "${dir}/raw.mov" "${dir}/keys.jsonl" "${dir}/keys.vtt"
 		return 0
 	fi
-	set_status "$dir" failed
-	session_set "$dir" '.error = $e' --arg e "upload failed (apollo: ${apollo_status}, athena: ${athena_status})"
+	fail_session "$dir" "upload failed (apollo: ${apollo_status}, athena: ${athena_status})"
 	return 1
 }
 

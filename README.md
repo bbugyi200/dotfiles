@@ -241,12 +241,18 @@ session from `macrec status`, or recovers an orphan, and never overwrites newer
 clipboard content. If an orphan has a pending discard marker, `macrec recover` finishes
 the deletion instead of shipping the clip.
 
+A slow recorder start no longer blocks a playable capture: `macrec_ship` checks that the
+raw recording has a readable video stream with at least one decodable frame, and logs
+the wall-minus-duration timing difference as `gap=` in `macrec.log` for diagnosis.
+
 A failed upload leaves `⚠ rec` in the menu bar with Retry, Reveal, Show Log, and
-Dismiss. Dismiss records `macrec ack ID dismissed`, so that failure stays resolved
-across status refreshes and Hammerspoon restarts. `macrec doctor` probe sessions are
-self-tests: they never draw recording chrome, notify, or count as failed or orphaned
-recordings, and `macrec retry`/`recover` skip them when picking the newest session. For
-design background on recorder lifetime, recovery, and delivery, see
+Dismiss. When a failure happens before any clip is saved, the notification names the
+reason instead of pointing at a nonexistent MP4. Dismiss records
+`macrec ack ID dismissed`, so that failure stays resolved across status refreshes and
+Hammerspoon restarts. `macrec doctor` probe sessions are self-tests: they never draw
+recording chrome, notify, or count as failed or orphaned recordings, and
+`macrec retry`/`recover` skip them when picking the newest session. For design
+background on recorder lifetime, recovery, and delivery, see
 [Region recording from a single shortcut](https://github.com/bugyi-life/dev--research/blob/main/202611/region_recording_keymap/region_recording_keymap.md).
 
 ## Pomodoro menu bar
