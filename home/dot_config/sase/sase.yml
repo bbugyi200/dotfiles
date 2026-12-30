@@ -52,6 +52,11 @@ bead:
   approved_launch:
     daily_cap: 1000000
     unreviewed_hold: 1000000
+# Capacity units that a coder, epic phase agent, or epic lander holds while it runs.
+# Planners, researchers, and everything else hold 1. Each machine's own file sets
+# max_running_agents in the same units, so change these numbers together.
+queue:
+  role_weights: { coder: 4, epic_phase: 4, epic_land: 4 }
 commit_hooks:
   before: "sase_git_fix"
 file_hooks:

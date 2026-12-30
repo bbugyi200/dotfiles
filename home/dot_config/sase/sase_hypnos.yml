@@ -26,10 +26,12 @@ ace:
 memory:
   h1_title: "hypnos - Bryan Bugyi's MacBook Pro"
 
-# One (weighted at 1) agents at a time; further tasks wait their turn. Memory is this Mac's limit (8 GB, already
-# swapping), not speed, so go back to 1 if it gets slow. A limit saved in the TUI (Ctrl+R in Launch Control) wins over
-# this until it is cleared there.
-max_running_agents: 1
+# 4 capacity units: one coder, epic phase, or lander at a time (4 units each, see queue.role_weights in sase.yml), or
+# four planners or researchers (1 unit each). Further tasks wait their turn. Never set this below 4: a coder that uses
+# the default budget would then never start. Memory is this Mac's limit (8 GB, already swapping), not speed, so if it
+# gets slow, launch planners with `%q(w=2)` to run two at a time. A limit saved in the TUI (Ctrl+R in Launch Control)
+# wins over this until it is cleared there.
+max_running_agents: 4
 
 # The gateway answers this machine's gates from Obsidian. The receiver listens
 # only to the Mac's bot, listed in the shared telegram.group.

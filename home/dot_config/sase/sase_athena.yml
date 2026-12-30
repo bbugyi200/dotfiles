@@ -14,7 +14,11 @@ managed_tmp:
 # its memory and root disk can carry. The first busy night did not call for a
 # change. athena/overnight-load-2026-12.md in the fleet repo has the results and
 # the steps for loosening; tailnet-41 tracks that work.
-max_running_agents: 8
+#
+# The limit counts capacity units, not agents: 32 units run 8 coders, epic phases,
+# or landers (4 units each, see queue.role_weights in sase.yml), or 32 planners or
+# researchers (1 unit each).
+max_running_agents: 32
 agent_scope:
   slice: sase-agents.slice
 tool_runs:
@@ -59,7 +63,7 @@ axe:
         The current job targets only `sase` and is guarded by the `toobig-` clan prefix, so a previous split-file
         agent must finish before another scan can propose the next worst file.
       interval: 60
-      wait_runners: 5
+      wait_runners: 20 # capacity units, not agents
       jobs:
         toobig_split:
           script: bugyi_chop_toobig_split
@@ -98,7 +102,7 @@ axe:
         The current job fans out across allowlisted code projects and checkpoints only after the documentation agents
         succeed, which keeps failed refreshes eligible for a later tick.
       interval: 60
-      wait_runners: 5
+      wait_runners: 20 # capacity units, not agents
       jobs:
         refresh_docs:
           script: sase_job_refresh_docs
