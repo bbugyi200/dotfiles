@@ -13,7 +13,7 @@
 #   ssh_clip_doctor --payloads   # also send multiline, Unicode, and 64 KiB payloads via peer
 #                                # and osc52, comparing sha256 instead of grep -x
 #
-# Peer host comes from CLIP_PEER (default: mac), the same variable xc/xp use.
+# Peer host comes from CLIP_PEER (default: hypnos), the same variable xc/xp use.
 # Poll tuning comes from CLIP_DOCTOR_POLL_TRIES (default 20) and
 # CLIP_DOCTOR_POLL_INTERVAL (default 0.25) so tests run in well under a second.
 # Remote ssh calls are bounded by CLIP_DOCTOR_SSH_TIMEOUT (default 30) via timeout(1)
@@ -30,7 +30,7 @@
 # 130 (INT) or 143 (TERM).
 set -u
 
-MAC="${CLIP_PEER:-mac}"
+MAC="${CLIP_PEER:-hypnos}"
 RESTORE=1
 REPAIR=0
 REPRO=0
@@ -58,7 +58,7 @@ Usage: ssh_clip_doctor [--observe] [--repair] [--repro] [--payloads] [--no-resto
                 through osc52 and peer, comparing sha256 of pbpaste output
   -h, --help    print this help (includes the interpretation table below)
 
-Peer host: ${CLIP_PEER:-mac} via CLIP_PEER. Exit status: 0 = no FAIL,
+Peer host: ${CLIP_PEER:-hypnos} via CLIP_PEER. Exit status: 0 = no FAIL,
 1 = at least one FAIL, 2 = usage error / refused run.
 INT/TERM: restore the saved clipboard once, stop further test writes, clean up
 diagnostic children that could still write, and exit 130 (INT) or 143 (TERM).

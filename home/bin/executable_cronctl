@@ -184,7 +184,7 @@ a usage or validation error; 3 when <machine> is unreachable.
 Examples
 --------
 cronctl diff athena
-cronctl diff mac --source ~/src/dotfiles
+cronctl diff hypnos --source ~/src/dotfiles
 EOM
 }
 
@@ -237,7 +237,7 @@ and none failed.
 
 Examples
 --------
-cronctl apply mac
+cronctl apply hypnos
 cronctl apply --all
 cronctl apply --rev 0b8e7388 athena apollo
 EOM
@@ -379,7 +379,7 @@ Optional Arguments
 Examples
 --------
 cronctl render athena
-cronctl render mac --source ~/src/dotfiles > /tmp/mac.block
+cronctl render hypnos --source ~/src/dotfiles > /tmp/hypnos.block
 EOM
 }
 

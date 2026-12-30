@@ -1,6 +1,6 @@
 id:
   username: bbugyi200
-  machine_name: kellys_mbp
+  machine_name: hypnos
 
 ace:
   notification_rules:
@@ -12,19 +12,19 @@ ace:
         tab: beads
       toast: true
       sound: /System/Library/Sounds/Glass.aiff
-    - name: mbp-chime
+    - name: hypnos-chime
       description:
-        "kellys_mbp is the only machine running the TUI locally, so it is the only one
+        "hypnos is the only machine running the TUI locally, so it is the only one
         where a sound file beats the terminal bell."
       sound: /System/Library/Sounds/Glass.aiff
-    - name: quiet-mac-errors-telegram
-      description: Keep Mac error reports in SASE without sending them to Telegram.
+    - name: quiet-hypnos-errors-telegram
+      description: Keep hypnos error reports in SASE without sending them to Telegram.
       match:
         tab: errors
       telegram: false
 
 memory:
-  h1_title: "kellys_mbp - Kelly's MacBook Pro"
+  h1_title: "hypnos - Bryan Bugyi's MacBook Pro"
 
 # One (weighted at 1) agents at a time; further tasks wait their turn. Memory is this Mac's limit (8 GB, already
 # swapping), not speed, so go back to 1 if it gets slow. A limit saved in the TUI (Ctrl+R in Launch Control) wins over
@@ -65,7 +65,7 @@ axe:
         tg_outbound:
           enabled: true
     # Bob #agent dispatch tick (sase-bob). Runs on each machine in bob's
-    # agents.machines; this one handles only the tasks that name `mac`.
+    # agents.machines; this one handles only the tasks that name `hypnos`.
     bob_dispatch:
       jobs:
         dispatch_tick:

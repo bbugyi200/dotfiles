@@ -1,7 +1,7 @@
 ---
 name: crontab
 description:
-  Read or change any machine's user crontab (athena, apollo, mac) from any machine
+  Read or change any machine's user crontab (athena, apollo, hypnos) from any machine
   through the chezmoi cron data and cronctl. Use whenever a task inspects, adds,
   changes, removes, or debugs a cron job.
 ---
@@ -80,7 +80,7 @@ LaunchAgents, read-only; cronctl never manages them.
      --timeout 15m \
      --start-status 'APPLYING CRONTAB' \
      --stop-status 'APPLIED CRONTAB' \
-     --next 'Run `<checkout>/home/bin/executable_cronctl status <machines>` and report each machine as in_sync, pending, or failed. A pending mac converges at its next `chezmoi update -a`.' \
+     --next 'Run `<checkout>/home/bin/executable_cronctl status <machines>` and report each machine as in_sync, pending, or failed. A pending hypnos converges at its next `chezmoi update -a`.' \
      -- <checkout>/home/bin/executable_cronctl apply <machines>
    ```
 

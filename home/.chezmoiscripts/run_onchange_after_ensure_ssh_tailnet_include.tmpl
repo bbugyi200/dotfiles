@@ -1,4 +1,4 @@
-{{ if or (eq .chezmoi.hostname "athena") (eq .chezmoi.hostname "apollo") (eq .chezmoi.hostname "Kellys-MacBook-Pro") (eq .chezmoi.hostname "hypnos") -}}
+{{ if or (eq .chezmoi.hostname "athena") (eq .chezmoi.hostname "apollo") (eq .chezmoi.hostname "hypnos") -}}
 #!/bin/bash
 
 # tailnet.conf: {{ include "private_dot_ssh/private_tailnet.conf.tmpl" | sha256sum }}

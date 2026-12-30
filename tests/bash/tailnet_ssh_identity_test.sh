@@ -69,7 +69,7 @@ function test_apollo_selects_its_own_github_identity() {
 
 function test_other_hosts_keep_their_github_settings() {
   local host before after
-  for host in athena Kellys-MacBook-Pro hypnos apollo-other; do
+  for host in athena hypnos apollo-other; do
     : >"${SSH_TEST_DIR}/tailnet.conf"
     write_existing_config "${host}"
     before="$(effective_config github.com)"
@@ -81,7 +81,7 @@ function test_other_hosts_keep_their_github_settings() {
 
 function test_tailnet_forwarding_is_preserved() {
   local host target config
-  for host in athena apollo Kellys-MacBook-Pro hypnos; do
+  for host in athena apollo hypnos; do
     render_tailnet "${host}"
     write_existing_config "${host}"
     for target in athena apollo apollo-do hypnos mac; do
@@ -93,7 +93,7 @@ function test_tailnet_forwarding_is_preserved() {
 
 function test_macbook_answers_to_both_aliases() {
   local host target config
-  for host in athena apollo Kellys-MacBook-Pro hypnos; do
+  for host in athena apollo hypnos; do
     render_tailnet "${host}"
     write_existing_config "${host}"
     for target in hypnos mac; do
@@ -108,13 +108,14 @@ function test_macbook_answers_to_both_aliases() {
   done
 }
 
-function test_include_hook_runs_under_either_macbook_hostname() {
-  local host template="home/.chezmoiscripts/run_onchange_after_ensure_ssh_tailnet_include.tmpl"
-  for host in Kellys-MacBook-Pro hypnos; do
-    assert_contains "Include tailnet.conf" \
-      "$(sed "s/\\.chezmoi\\.hostname/\"${host}\"/g" "${template}" |
-        chezmoi --source "${PWD}" execute-template)"
-  done
+function test_include_hook_runs_on_hypnos_only() {
+  local template="home/.chezmoiscripts/run_onchange_after_ensure_ssh_tailnet_include.tmpl"
+  assert_contains "Include tailnet.conf" \
+    "$(sed 's/\.chezmoi\.hostname/"hypnos"/g' "${template}" |
+      chezmoi --source "${PWD}" execute-template)"
+  assert_empty \
+    "$(sed 's/\.chezmoi\.hostname/"Kellys-MacBook-Pro"/g' "${template}" |
+      chezmoi --source "${PWD}" execute-template)"
 }
 
 function test_include_hook_hashes_the_template() {

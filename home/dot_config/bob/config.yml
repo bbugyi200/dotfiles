@@ -86,8 +86,8 @@ agents:
       label: rendezvous server
       color: orange
       gateway_url: https://apollo.tail297af1.ts.net
-    - name: mac
-      hosts: [hypnos, hypnos-local, kellys-macbook-pro-local, kellys-macbook-pro, kellys-mbp]
+    - name: hypnos
+      hosts: [mac, hypnos-local, kellys-macbook-pro-local, kellys-macbook-pro, kellys-mbp]
       label: MacBook
       color: green
       gateway_url: https://hypnos.tail297af1.ts.net
@@ -203,7 +203,7 @@ gkeep:
 gcal:
   gog: ~/bin/gog
   #   account: bryanbugyi34@gmail.com # optional when gog holds exactly one account
-  #   writer: kellys-macbook-pro # the one host label allowed to sync
+  #   writer: hypnos # the one host label allowed to sync
   root: meet_inbox # default [root::] for Event Tasks
   calendars: # default: [primary]; every other calendar needs a unique mark
     - id: primary # unmarked: your own calendar
@@ -223,7 +223,7 @@ gmail:
   # GUI-launched bob has no login-shell PATH or keyring password.
   gog: ~/bin/gog
   account: bryanbugyi34@gmail.com
-  # writer: kellys-macbook-pro-local # set only after pinning the Mac's HostName (bob-cli-ew); confirm with `bob gmail doctor`
+  # writer: hypnos # set only after pinning the Mac's HostName (bob-cli-ew); confirm with `bob gmail doctor`
   sync:
     route_prefixes: ["#", "+"] # quoted: a bare # starts a YAML comment
     reply_wait_days: 3 # after you send, nudge in 3 calendar days unless they reply

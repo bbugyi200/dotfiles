@@ -83,7 +83,7 @@ Examples
 --------
 pass_git_sync            # Pull and push the password store
 pass_git_sync -v         # Show each command
-cronctl logs pass-git-sync --machine mac    # What the hourly job said
+cronctl logs pass-git-sync --machine hypnos # What the hourly job said
 EOM
 }
 

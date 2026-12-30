@@ -6,10 +6,8 @@ lib/reclaim/test
 {{ if ne .chezmoi.hostname "athena" }}
 .config/sase/sase_athena.yml
 {{ end }}
-{{ if not (eq .chezmoi.hostname "hypnos") }}
-{{ if ne .chezmoi.hostname "Kellys-MacBook-Pro" }}
-.config/sase/sase_kellys_mbp.yml
-{{ end }}
+{{ if ne .chezmoi.hostname "hypnos" }}
+.config/sase/sase_hypnos.yml
 {{ end }}
 {{ if ne .chezmoi.hostname "apollo" }}
 .config/sase/sase_apollo.yml
@@ -22,7 +20,7 @@ lib/reclaim/test
 .config/roost
 bin/sase_update_when_idle
 {{ end }}
-{{ if and (ne .chezmoi.hostname "athena") (ne .chezmoi.hostname "Kellys-MacBook-Pro") (ne .chezmoi.hostname "hypnos") (ne .chezmoi.hostname "apollo") }}
+{{ if and (ne .chezmoi.hostname "athena") (ne .chezmoi.hostname "hypnos") (ne .chezmoi.hostname "apollo") }}
 .cargo/config.toml
 {{ end }}
 {{ if ne .chezmoi.hostname "athena" }}
@@ -40,7 +38,7 @@ lib/poseidon_cache.sh
 {{ if ne .chezmoi.hostname "apollo" }}
 bin/apollo-rustc-wrapper
 {{ end }}
-{{ if and (ne .chezmoi.hostname "athena") (ne .chezmoi.hostname "apollo") (ne .chezmoi.hostname "Kellys-MacBook-Pro") (ne .chezmoi.hostname "hypnos") }}
+{{ if and (ne .chezmoi.hostname "athena") (ne .chezmoi.hostname "apollo") (ne .chezmoi.hostname "hypnos") }}
 .ssh/tailnet.conf
 projects/github/sase-org/sase-bob
 {{ end }}

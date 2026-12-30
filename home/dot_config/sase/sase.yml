@@ -160,7 +160,7 @@ telegram:
     machines:
       athena: { bot: sase_athena2_bot }
       apollo: { bot: sase_apollo_bot }
-      mac: { bot: sase_mac_bot, machine_name: kellys_mbp, host: hypnos }
+      hypnos: { bot: sase_mac_bot }
 
 # Tailscale user logins allowed to read GET /api/v1/capacity from the loopback
 # mobile gateway without a paired device token (forwarded by Tailscale Serve via

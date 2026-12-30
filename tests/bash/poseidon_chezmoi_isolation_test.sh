@@ -34,7 +34,7 @@ function test_apollo_gets_cargo_config_without_poseidon() {
 
 function test_mac_ignores_poseidon_and_apollo_files() {
   local rendered
-  rendered="$(render_ignore Kellys-MacBook-Pro)"
+  rendered="$(render_ignore hypnos)"
   assert_not_contains ".cargo/config.toml" "${rendered}"
   assert_contains "bin/poseidon-cache-watch" "${rendered}"
   assert_contains "sccache" "${rendered}"
@@ -47,18 +47,10 @@ function test_mac_ignores_poseidon_and_apollo_files() {
   assert_contains "lib/rustc_queue.py" "${rendered}"
 }
 
-function test_macbook_renders_the_same_under_either_hostname() {
-  assert_same "$(render_ignore Kellys-MacBook-Pro | grep -v '^$')" \
-    "$(render_ignore hypnos | grep -v '^$')"
-  assert_same "$(render_cargo Kellys-MacBook-Pro)" "$(render_cargo hypnos)"
-}
-
 function test_only_the_macbook_gets_its_sase_overlay() {
-  local host entry=".config/sase/sase_kellys_mbp.yml"
-  for host in Kellys-MacBook-Pro hypnos; do
-    assert_not_contains "${entry}" "$(render_ignore "${host}")"
-  done
-  for host in athena apollo some-other-host; do
+  local host entry=".config/sase/sase_hypnos.yml"
+  assert_not_contains "${entry}" "$(render_ignore hypnos)"
+  for host in athena apollo Kellys-MacBook-Pro some-other-host; do
     assert_contains "${entry}" "$(render_ignore "${host}")"
   done
 }
@@ -88,7 +80,7 @@ function test_cargo_config_renders_athena_and_mac_configs() {
   local athena apollo mac other
   athena="$(render_cargo athena)"
   apollo="$(render_cargo apollo)"
-  mac="$(render_cargo Kellys-MacBook-Pro)"
+  mac="$(render_cargo hypnos)"
   other="$(render_cargo some-other-host)"
   assert_contains "build-dir" "${athena}"
   assert_contains "cargo-{workspace-path-hash}" "${athena}"
@@ -110,7 +102,7 @@ function test_cargo_config_renders_athena_and_mac_configs() {
 function test_only_athena_enables_the_sccache_service() {
   local template="home/.chezmoiscripts/run_onchange_after_enable_poseidon_sccache.sh.tmpl"
   local host rendered
-  for host in athena apollo Kellys-MacBook-Pro some-other-host; do
+  for host in athena apollo hypnos some-other-host; do
     rendered="$(sed "s/\\.chezmoi\\.hostname/\"${host}\"/g" "${template}" |
       chezmoi --source "${PWD}/home" execute-template)"
     if [[ "${host}" == "athena" ]]; then

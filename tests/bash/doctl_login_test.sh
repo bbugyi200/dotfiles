@@ -413,6 +413,6 @@ function render_ignore() {
 
 function test_host_isolation_ignores_script_except_on_athena() {
   assert_contains "bin/doctl_login" "$(render_ignore apollo)"
-  assert_contains "bin/doctl_login" "$(render_ignore Kellys-MacBook-Pro)"
+  assert_contains "bin/doctl_login" "$(render_ignore hypnos)"
   assert_not_contains "bin/doctl_login" "$(render_ignore athena)"
 }

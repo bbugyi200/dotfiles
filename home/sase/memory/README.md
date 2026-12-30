@@ -102,7 +102,17 @@ strand inherits no `type:` of its own and never inlines into `AGENTS.md`.
 - Description: Read before reading or changing any machine's crontab - the chezmoi cron
   data is the only source of truth; use cronctl and the /crontab skill.
 - Lines: 45
-- Approx. tokens: 628
+- Approx. tokens: 630
+
+### `sase/memory/disk_cleanup.md`
+
+- Type: `reference`
+- Parent: `AGENTS.md`
+- Description: Read on low disk space, a clone refused for space, ENOSPC ("No space left
+  on device") or a disk alert, before waiting or asking Bryan. Covers automatic
+  `reclaim` and safe cleanup.
+- Lines: 141
+- Approx. tokens: 1343
 
 ### `sase/memory/obsidian.md`
 
@@ -116,19 +126,20 @@ strand inherits no `type:` of its own and never inlines into `AGENTS.md`.
 
 - Type: `reference`
 - Parent: `AGENTS.md`
-- Description: Tailnet machines (athena, apollo, mac) - Tailscale SSH access, users, and
-  the chezmoi-managed ~/.ssh/config convention.
-- Lines: 40
-- Approx. tokens: 490
+- Description: Tailnet machines (athena, apollo, hypnos — the MacBook, formerly mac and
+  kellys_mbp) - Tailscale SSH access, users, and the chezmoi-managed ~/.ssh/config
+  convention.
+- Lines: 41
+- Approx. tokens: 537
 
 ## Statistics
 
-- Total notes: 4
+- Total notes: 5
 - Core notes: 1
-- Reference notes: 3
+- Reference notes: 4
 - Web descriptor notes: 0
-- Total lines: 192
-- Total approx. tokens: 2604
+- Total lines: 334
+- Total approx. tokens: 3996
 
 ## Commands
 

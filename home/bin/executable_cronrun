@@ -18,7 +18,7 @@
 #                                                                               #
 # Failure mail uses the fleet grammar: "[<host> · WARNING] CronJobFailed —    #
 # <job>", where <host> is the fleet machine name from the managed crontab      #
-# header (athena, apollo, mac). cronrun sends it with                           #
+# header (athena, apollo, hypnos). cronrun sends it with                        #
 #   "${CRONRUN_SENDMAIL:-/usr/sbin/sendmail}" -t -oi -F <host>                  #
 # to $MAILTO: the first failure, a reminder every CRONRUN_REMIND_SECONDS        #
 # (default 86400) while the job keeps failing, and the recovery. Overlap and    #

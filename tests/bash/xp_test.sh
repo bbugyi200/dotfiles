@@ -100,7 +100,7 @@ function test_linux_uses_ssh_pbpaste() {
 
   assert_same "0" "${RUN_RC}"
   assert_same "mac-clipboard" "$(cat "${STDOUT_FILE}")"
-  assert_contains "ssh <-x> <-T> <-o> <BatchMode=yes> <-o> <ConnectTimeout=3> <mac> <pbpaste>" "$(events)"
+  assert_contains "ssh <-x> <-T> <-o> <BatchMode=yes> <-o> <ConnectTimeout=3> <hypnos> <pbpaste>" "$(events)"
   assert_not_contains "local-pbpaste" "$(events)"
 }
 

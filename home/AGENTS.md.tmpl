@@ -1,4 +1,4 @@
-{{ if eq .chezmoi.hostname "Kellys-MacBook-Pro" }}# kellys_mbp - Kelly's MacBook Pro{{ else if eq .chezmoi.hostname "apollo" }}# apollo - Bryan Bugyi's Rendezvous Server{{ else if eq .chezmoi.hostname "athena" }}# athena - Bryan Bugyi's Home Server{{ else }}# kellys_mbp - Kelly's MacBook Pro{{ end }}
+{{ if eq .chezmoi.hostname "apollo" }}# apollo - Bryan Bugyi's Rendezvous Server{{ else if eq .chezmoi.hostname "athena" }}# athena - Bryan Bugyi's Home Server{{ else if eq .chezmoi.hostname "hypnos" }}# hypnos - Bryan Bugyi's MacBook Pro{{ else }}# hypnos - Bryan Bugyi's MacBook Pro{{ end }}
 
 ## 1. Core Memory
 
@@ -76,7 +76,11 @@ memory files directly.
 1. **`sase/memory/crontab.md`** - Read before reading or changing any machine's
    crontab - the chezmoi cron data is the only source of truth; use cronctl and the
    /crontab skill.
-2. **`sase/memory/obsidian.md`** - Bob vault note conventions, git sync, and recovery
+2. **`sase/memory/disk_cleanup.md`** - Read on low disk space, a clone refused for
+   space, ENOSPC ("No space left on device") or a disk alert, before waiting or asking
+   Bryan. Covers automatic `reclaim` and safe cleanup.
+3. **`sase/memory/obsidian.md`** - Bob vault note conventions, git sync, and recovery
    runbooks.
-3. **`sase/memory/tailnet.md`** - Tailnet machines (athena, apollo, mac) - Tailscale SSH
-   access, users, and the chezmoi-managed ~/.ssh/config convention.
+4. **`sase/memory/tailnet.md`** - Tailnet machines (athena, apollo, hypnos — the
+   MacBook, formerly mac and kellys_mbp) - Tailscale SSH access, users, and the
+   chezmoi-managed ~/.ssh/config convention.

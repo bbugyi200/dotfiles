@@ -138,7 +138,7 @@ Draft only when the user asks. Run Bob in a login shell on the Mac. From apollo 
 athena, use SSH.
 
 ```bash
-ssh -o BatchMode=yes mac "zsh -lc 'bob gmail draft <vault-relative note> -f json'"
+ssh -o BatchMode=yes hypnos "zsh -lc 'bob gmail draft <vault-relative note> -f json'"
 ```
 
 The compose note must exist in the Mac's vault. Create it there with `bob gmail new` or

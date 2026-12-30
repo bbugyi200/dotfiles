@@ -152,7 +152,7 @@ function test_real_data_renders_every_enrolled_machine() {
     | chezmoi_template "${REPO_ROOT}")"
   assert_contains "athena athena" "${listing}"
   assert_contains "apollo apollo" "${listing}"
-  assert_contains "mac Kellys-MacBook-Pro" "${listing}"
+  assert_contains "hypnos hypnos" "${listing}"
 
   while read -r machine hosts; do
     block="$(render_block "${REPO_ROOT}" "${machine}")" \

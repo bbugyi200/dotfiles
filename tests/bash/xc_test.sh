@@ -179,12 +179,12 @@ function test_tmux_without_client_loads_buffer_then_headless_push() {
 
   assert_same "0" "${RUN_RC}"
   assert_contains "detached-text" "$(cat "${STDERR_FILE}")"
-  assert_contains "xc: no attached terminal; pushed via ssh mac pbcopy" "$(cat "${STDERR_FILE}")"
+  assert_contains "xc: no attached terminal; pushed via ssh hypnos pbcopy" "$(cat "${STDERR_FILE}")"
   assert_same "detached-text" "$(cat "${TMUX_STDIN}")"
   assert_same "detached-text" "$(cat "${SSH_STDIN}")"
   assert_contains "tmux <load-buffer> <->" "$(events)"
   assert_not_contains "<-w>" "$(events)"
-  assert_contains "ssh <-x> <-T> <-o> <BatchMode=yes> <-o> <ConnectTimeout=3> <mac> <pbcopy>" "$(events)"
+  assert_contains "ssh <-x> <-T> <-o> <BatchMode=yes> <-o> <ConnectTimeout=3> <hypnos> <pbcopy>" "$(events)"
 }
 
 function test_ssh_tty_writes_exact_osc52_bytes() {
@@ -217,9 +217,9 @@ function test_forwarded_display_never_reaches_xclip() {
 
   assert_same "0" "${RUN_RC}"
   assert_not_contains "xclip" "$(events)"
-  assert_contains "ssh <-x> <-T> <-o> <BatchMode=yes> <-o> <ConnectTimeout=3> <mac> <pbcopy>" "$(events)"
+  assert_contains "ssh <-x> <-T> <-o> <BatchMode=yes> <-o> <ConnectTimeout=3> <hypnos> <pbcopy>" "$(events)"
   assert_same "forwarded" "$(cat "${SSH_STDIN}")"
-  assert_contains "xc: no attached terminal; pushed via ssh mac pbcopy" "$(cat "${STDERR_FILE}")"
+  assert_contains "xc: no attached terminal; pushed via ssh hypnos pbcopy" "$(cat "${STDERR_FILE}")"
   assert_file_not_exists "${XCLIP_STDIN}"
 }
 
@@ -239,7 +239,7 @@ function test_headless_ssh_failure_exits_nonzero() {
 
   assert_same "1" "${RUN_RC}"
   assert_contains "ssh: Connection refused" "$(cat "${STDERR_FILE}")"
-  assert_contains "xc: no attached terminal; pushed via ssh mac pbcopy" "$(cat "${STDERR_FILE}")"
+  assert_contains "xc: no attached terminal; pushed via ssh hypnos pbcopy" "$(cat "${STDERR_FILE}")"
 }
 
 function test_echoes_copied_text_to_stderr_not_stdout() {

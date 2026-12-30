@@ -173,7 +173,7 @@ def real_host() -> Host:
         home=home,
         uid=os.getuid(),
         system=system,
-        name="mac" if system == "darwin" else socket.gethostname().split(".")[0],
+        name=socket.gethostname().split(".")[0],
         environ=dict(os.environ),
     )
     if host.mac:

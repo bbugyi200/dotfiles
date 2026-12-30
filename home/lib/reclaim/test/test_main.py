@@ -351,7 +351,7 @@ def test_ssh_command(world: World) -> None:
         "apollo",
         "~/bin/reclaim -v --scan-seconds 60",
     ]
-    args = parse_args(["mac", "--yes", "--only", "muse-chats"])
+    args = parse_args(["hypnos", "--yes", "--only", "muse-chats"])
     world.host.environ["SASE_AGENT"] = "1"
     command = ssh_command(args, world.host, interactive=True)
     assert command[1] == "-T"
@@ -399,3 +399,15 @@ def test_path_keeps_the_agent_guard_first(world: World) -> None:
     world.host.environ["CLAUDECODE"] = "1"
     set_up_path(world.host)
     assert world.host.environ["PATH"].split(":")[0] == str(guard)
+
+
+def test_real_host_uses_short_hostname_on_darwin(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from reclaim import model as model_module
+
+    monkeypatch.setattr(model_module.sys, "platform", "darwin")
+    monkeypatch.setattr(model_module.socket, "gethostname", lambda: "hypnos.local")
+    host = model_module.real_host()
+    assert host.mac is True
+    assert host.name == "hypnos"

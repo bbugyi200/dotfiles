@@ -650,7 +650,7 @@ service-owned data source.
 
 Run the segment and its data source by hand, then reload tmux from a login shell (the
 live Mac server uses `TMUX_TMPDIR=$HOME/tmp/tmux`, which only a login shell sets, so a
-bare `ssh mac tmux …` cannot reach it):
+bare `ssh hypnos tmux …` cannot reach it):
 
 ```sh
 ~/bin/tmux_battery

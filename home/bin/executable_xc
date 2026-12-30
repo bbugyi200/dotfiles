@@ -3,7 +3,7 @@
 #
 # Remote copies prefer tmux OSC 52 (or a raw OSC 52 write to $SSH_TTY) so they
 # never depend on X11 selection forwarding. Headless sessions push to the Mac
-# with `ssh ${CLIP_PEER:-mac} pbcopy`.
+# with `ssh ${CLIP_PEER:-hypnos} pbcopy`.
 
 set -euo pipefail
 
@@ -16,7 +16,7 @@ tee "${tmp}" >&2
 os="$(uname -s)"
 
 headless_push() {
-  local peer="${CLIP_PEER:-mac}"
+  local peer="${CLIP_PEER:-hypnos}"
   printf 'xc: no attached terminal; pushed via ssh %s pbcopy\n' "${peer}" >&2
   ssh -x -T -o BatchMode=yes -o ConnectTimeout=3 "${peer}" pbcopy <"${tmp}"
 }

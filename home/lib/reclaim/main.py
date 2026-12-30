@@ -51,7 +51,7 @@ from reclaim.ui import (
     warning,
 )
 
-_REMOTE = ("apollo", "athena", "mac")
+_REMOTE = ("apollo", "athena", "hypnos")
 _CROWDED = 80
 
 

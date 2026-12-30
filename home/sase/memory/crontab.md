@@ -9,9 +9,9 @@ description:
 # Crontabs
 
 The `cron:` key of `home/.chezmoidata.yaml` in the chezmoi repo is the only source of
-truth for every enrolled machine's user crontab (athena, apollo, and mac, named by their
-SSH aliases in [[tailnet.md]]). Use the `/crontab` skill for the full read and write
-flow.
+truth for every enrolled machine's user crontab (athena, apollo, and hypnos, named by
+their SSH aliases in [[tailnet.md]]). Use the `/crontab` skill for the full read and
+write flow.
 
 - **Block:** each machine's crontab holds one block between `# BEGIN chezmoi-cron` and
   `# END chezmoi-cron`. `cronctl sync` installs it from `~/.config/cron/managed.crontab`
@@ -40,6 +40,6 @@ flow.
 - Ephemeral, self-removing automation may add marker-tagged lines below the block
   through a verified safe edit.
 - No secrets in job definitions; the repo is public.
-- Schedules use each machine's local time, and `mac` skips time-of-day jobs while it
+- Schedules use each machine's local time, and `hypnos` skips time-of-day jobs while it
   sleeps. `pending` means unreachable or not yet applied.
 - Different per-machine behaviour means two jobs.

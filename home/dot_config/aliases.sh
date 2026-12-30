@@ -209,7 +209,7 @@ alias chez='chezmoi --no-pager'
 cho() { sudo chown -R "${2:-bryan}":"${2:-bryan}" "$1"; }
 alias chx='sudo chmod +x'
 alias clip2hera='DISPLAY=:0 xclip -o -sel clip | tee /dev/stderr | hera DISPLAY=:0 xclip -sel clip'
-alias clip2mac='tmux save-buffer - | tee /dev/stderr | ssh -x -T -o BatchMode=yes -o ConnectTimeout=3 "${CLIP_PEER:-mac}" pbcopy'
+alias clip2mac='tmux save-buffer - | tee /dev/stderr | ssh -x -T -o BatchMode=yes -o ConnectTimeout=3 "${CLIP_PEER:-hypnos}" pbcopy'
 alias clip3hera='hera DISPLAY=:0 xclip -o -sel clip | tee /dev/stderr | DISPLAY=:0 xclip -sel clip'
 alias clip3mac='xp | tee /dev/stderr | tmux load-buffer -'
 cmd_exists() { command -v "$1" &>/dev/null; }

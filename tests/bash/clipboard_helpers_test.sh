@@ -27,7 +27,7 @@ function test_clip2mac_and_clip3mac_avoid_stale_mac_alias() {
   local contents
   contents="$(cat "${ALIASES}")"
 
-  assert_contains 'alias clip2mac='"'"'tmux save-buffer - | tee /dev/stderr | ssh -x -T -o BatchMode=yes -o ConnectTimeout=3 "${CLIP_PEER:-mac}" pbcopy'"'" "${contents}"
+  assert_contains 'alias clip2mac='"'"'tmux save-buffer - | tee /dev/stderr | ssh -x -T -o BatchMode=yes -o ConnectTimeout=3 "${CLIP_PEER:-hypnos}" pbcopy'"'" "${contents}"
   assert_contains "alias clip3mac='xp | tee /dev/stderr | tmux load-buffer -'" "${contents}"
   assert_not_contains 'mac pbcopy' "${contents}"
   assert_not_contains 'mac pbpaste' "${contents}"

@@ -2,8 +2,8 @@
 type: reference
 parent: AGENTS.md
 description:
-  Tailnet machines (athena, apollo, mac) - Tailscale SSH access, users, and the
-  chezmoi-managed ~/.ssh/config convention.
+  Tailnet machines (athena, apollo, hypnos — the MacBook, formerly mac and kellys_mbp) -
+  Tailscale SSH access, users, and the chezmoi-managed ~/.ssh/config convention.
 ---
 
 # Tailnet Machines
@@ -11,16 +11,17 @@ description:
 All of Bryan's personal machines join the Tailscale tailnet `tail297af1.ts.net` and are
 reachable from each other over SSH via that tailnet.
 
-| SSH alias | Tailscale name       | OS    | SSH user | Machine                        |
-| --------- | -------------------- | ----- | -------- | ------------------------------ |
-| `athena`  | `athena`             | Linux | `bryan`  | Bryan's home server            |
-| `apollo`  | `apollo`             | Linux | `bryan`  | DigitalOcean rendezvous server |
-| `mac`     | `kellys-macbook-pro` | macOS | `bbugyi` | Kelly's MacBook Pro            |
+| SSH alias | Tailscale name | OS    | SSH user | Machine                                               |
+| --------- | -------------- | ----- | -------- | ----------------------------------------------------- |
+| `athena`  | `athena`       | Linux | `bryan`  | Bryan's home server                                   |
+| `apollo`  | `apollo`       | Linux | `bryan`  | DigitalOcean rendezvous server                        |
+| `hypnos`  | `hypnos`       | macOS | `bbugyi` | Bryan's MacBook Pro (formerly `mac` and `kellys_mbp`) |
 
-- The MacBook (`mac`) is offline unless its lid is open or a roost session is active
-  (roost keeps it awake with the lid closed for a bounded time). Check with
-  `ssh mac zsh -lc 'roost status --json'` (`active`, `session.remaining_seconds`); treat
-  SSH to it as best-effort otherwise and expect connection timeouts.
+- The MacBook (`hypnos`; `ssh mac` stays as an alias) is offline unless its lid is open
+  or a roost session is active (roost keeps it awake with the lid closed for a bounded
+  time). Check with `ssh hypnos "zsh -lc 'roost status --json'"` (`active`,
+  `session.remaining_seconds`); treat SSH to it as best-effort otherwise and expect
+  connection timeouts.
 - `apollo` is also reachable at its DigitalOcean public IP through the `apollo-do`
   alias, which keeps working when Tailscale is down.
 - `cronctl` names machines by these SSH aliases; see [[crontab.md]] before reading or
