@@ -60,8 +60,9 @@ axe:
         audit lane. Use this lane for chores controlled mainly by `run_every` and AXE inhibit guards, not for
         commit-threshold reviews or documentation refreshes.
 
-        The current job targets only `sase` and is guarded by the `toobig-` clan prefix, so a previous split-file
-        agent must finish before another scan can propose the next worst file.
+        `toobig_split` targets only `sase` and is guarded by the `toobig-` clan prefix, so a previous split-file
+        agent must finish before another scan can propose the next worst file. `release_watch` targets only `bob-cli`
+        and starts no agents itself: each of its runs is a Bob task.
       interval: 60
       wait_runners: 20 # capacity units, not agents
       jobs:
@@ -91,6 +92,26 @@ axe:
             trees: [src, tests]
             limits: ["1000", "850", "700"]
             max_proposals: 1
+        release_watch:
+          script: bugyi_chop_release_watch
+          description: |-
+            Notice when bob-cli's daily release stops landing
+
+            Runs `bugyi_chop_release_watch` every three hours, so that a failed retry is noticed the same morning. It
+            reports one finding when commits wait and the scheduled `release.yml` attempts since the last release failed
+            or were cancelled on more than one New York day. A paused train starts nothing.
+
+            Bryan reviews every run in Obsidian (`runs.review: each`). After a repair, the job reports `check_error`
+            until the next train has tried it, which can take a day.
+          run_every: 3h
+          standing: release
+          runs:
+            review: each
+          for_each:
+            source: projects
+            names: [bob-cli]
+          vars:
+            repo: bobs-org/bob-cli
     refresh_docs:
       description: |-
         Refresh project documentation after meaningful repository drift
