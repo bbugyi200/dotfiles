@@ -73,6 +73,7 @@ snippets:
   gha: "GitHub Actions"
   ghr: "GitHub repo"
   git: "(see recent, related git commits)"
+  glos: "Add an excellent new glossary term for \"$1\"."
   gpti: "Can you use GPT image to generate a$1? Write the image to a new file in the $2."
   gsn: "`sase tui` snapshot"
   gsna: "(see the `sase tui` snapshot below)"
