@@ -280,6 +280,16 @@ macros:
       interface or better tests, for example). Do NOT attempt to merge the accepted PR or make any file changes. You job
       is analysis ONLY!
   rchat: "Review recent, related sase agent chats for context."
+  research_and_plan:
+    input:
+      prompt:
+        type: text
+        default: '""'
+        description: The prompt to pass to the research swarm.
+    content: |-
+      #research_swarm(lead_model=@xxlarge,gemini=true,image=true,image_model=codex/gpt-6.3-astra,grok=true,plan=true):: {{ prompt }}
+
+      Can you do some research with the goal of helping me decide the best way to implement this? Also, critique this plan in general. Is this a good idea? Would you take a different approach? Make any adjustments to the requirements that you think are justified but clearly call these out. End your analysis with a recommended solution.
   review_research_comments: |-
     Review the $1.md file in the research sidecar repo for context and inspiration before planning. Make sure you also
     review the annotations I left on this research file, which can be found in the ~/bob/ref/chat/$1.md file.
