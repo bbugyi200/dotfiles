@@ -64,7 +64,7 @@ axe:
         agent must finish before another scan can propose the next worst file. `release_watch` targets only `bob-cli`
         and starts no agents itself: each of its runs is a Bob task.
       interval: 60
-      wait_runners: 20 # capacity units, not agents
+      wait_runners: 0.5x # half of max_running_agents, in capacity units
       jobs:
         toobig_split:
           script: bugyi_chop_toobig_split
@@ -123,7 +123,7 @@ axe:
         The current job fans out across allowlisted code projects and checkpoints only after the documentation agents
         succeed, which keeps failed refreshes eligible for a later tick.
       interval: 60
-      wait_runners: 20 # capacity units, not agents
+      wait_runners: 0.5x # half of max_running_agents, in capacity units
       jobs:
         refresh_docs:
           script: sase_job_refresh_docs
