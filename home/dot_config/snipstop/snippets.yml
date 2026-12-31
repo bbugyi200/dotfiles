@@ -158,6 +158,7 @@ scopes:
     qp: "%q(p=$1)"
     r: { body: "%q:$1", direct_tab: true }
     rap: "#research_and_plan"
+    rapb: "#[rapp(#beau)]"
     rapp: "#[rap]:: $1"
     repic: "Make sure you review #[epic] for related work first and leave notes on the appropriate epic/phase bead(s) if necessary."
     repr: "Make sure your report is concise, easy to understand, and contains great visuals. #research %m:@xlarge $1"
