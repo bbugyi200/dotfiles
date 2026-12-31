@@ -130,7 +130,7 @@ strand inherits no `type:` of its own and never inlines into `AGENTS.md`.
   kellys_mbp) - Tailscale SSH access, users, and the chezmoi-managed ~/.ssh/config
   convention.
 - Lines: 41
-- Approx. tokens: 537
+- Approx. tokens: 532
 
 ## Statistics
 
@@ -139,7 +139,7 @@ strand inherits no `type:` of its own and never inlines into `AGENTS.md`.
 - Reference notes: 4
 - Web descriptor notes: 0
 - Total lines: 334
-- Total approx. tokens: 3996
+- Total approx. tokens: 3991
 
 ## Commands
 
