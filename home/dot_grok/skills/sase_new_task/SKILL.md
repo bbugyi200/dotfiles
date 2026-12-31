@@ -156,4 +156,15 @@ Use this skill before creating any task bead.
    sase artifact link add bead:<task-id> related bead:<bead-id> "<how it bears on this task>"
    ```
 
+   When a research report led to the task, link it with what the task takes from it. A
+   good reason is "Sets the takeover rules and the two refusals", not "Lead research
+   report":
+
+   ```bash
+   sase artifact link add bead:<task-id> derives-from research:<path> "<what this task takes from the report>"
+   ```
+
+   Skip this link when you only read the report. If SASE refuses it because the report
+   is private or its visibility is unknown, leave the report's name out of the task.
+
    Omit `--ref` and the dependency command when they do not apply.

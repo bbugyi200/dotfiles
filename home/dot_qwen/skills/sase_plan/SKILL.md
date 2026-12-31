@@ -7,8 +7,18 @@ description:
 Use this skill when you need to plan before implementing. This replaces Qwen's native
 plan mode, which is disabled.
 
-SASE derives your plan's links from the artifacts you read this turn; use
-`sase artifact read` for context you actually used.
+If a report shaped the plan, name it in the plan's `research:` frontmatter. SASE shows
+the reason to the reviewer and links the plan to the report:
+
+```yaml
+research:
+  - ref: research:202612/held_launch_unproven.md
+    why: Sets the takeover rules and the two refusals
+```
+
+`why` says what this plan takes from the report. "Sets the takeover rules and the two
+refusals" is a good reason; "Lead research report" is not. Leave `research:` out if no
+report shaped the plan. Reading one to check a fact doesn't count.
 
 ## Instructions
 
