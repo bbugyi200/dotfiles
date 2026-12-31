@@ -157,6 +157,7 @@ scopes:
     q: { body: "%q:", direct_tab: true }
     qp: "%q(p=$1)"
     r: { body: "%q:$1", direct_tab: true }
+    rap: "#research_and_plan"
     repic: "Make sure you review #[epic] for related work first and leave notes on the appropriate epic/phase bead(s) if necessary."
     repr: "Make sure your report is concise, easy to understand, and contains great visuals. #research %m:@xlarge $1"
     reprhh: "#[repr] Create your report using.a suffix and then off to the codex/gpt-6.3-astra model to create its own report with its own suffix. Then hand-off to the agy/gemini-4-neon-xhigh model to create the final report (no suffix). This agent should also answer the question and return the bead."
