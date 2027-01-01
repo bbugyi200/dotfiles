@@ -101,8 +101,8 @@ axe:
             reports one finding when commits wait and the scheduled `release.yml` attempts since the last release failed
             or were cancelled on more than one New York day. A paused train starts nothing.
 
-            Bryan reviews every run in Obsidian (`runs.review: each`). After a repair, the job reports `check_error`
-            until the next train has tried it, which can take a day.
+            Bryan reviews every run in Obsidian (`runs.review: each`). After a repair, the job reports `undecided`
+            until the next train has tried it, which can take a day. That is not an error.
           run_every: 3h
           standing: release
           runs:
