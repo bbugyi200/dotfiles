@@ -69,7 +69,12 @@ agents:
   # The default machine: it owns every #agent request that names no machine, and it
   # refuses requests whose machine is unknown (docs/agents.md#writer-pin in bob-cli).
   writer: athena
-  # Machines a task can name with `%sase:<machine>` or a `sase @<machine>` fence. Only
+  # Let `%sase:auto` pick the allowed machine with the most free capacity and save the
+  # task under that machine's name. `capacity_pacing: false` on a row below keeps it out
+  # of the pick. See "Capacity pacing" in bob-cli docs/agents.md.
+  capacity_pacing: true
+  # Machines a task can name with `%sase:<machine>` or a `sase @<machine>` fence
+  # (`%sase:auto` picks one of these names when the task is saved). Only
   # the named machine claims and runs the task; no other machine takes over if it is
   # down or, like the Mac, often asleep. Every host reads this list, so update athena
   # first when it changes. Each machine listed here must also run the bob_dispatch tick
@@ -91,6 +96,7 @@ agents:
       label: MacBook
       color: green
       gateway_url: https://hypnos.tail297af1.ts.net
+      capacity_pacing: false # never picked by %sase:auto; it can still be named
   # Let `d` on the Agent Card (`bob agents drop --log`) and Run again (`n` on the Task
   # Card) file finished or failed runs in the task's `🤖 **AGENT LOG**`, stop leftovers,
   # and hold the next `#agent` tag until the owning machine stamps `--log-settled`.
