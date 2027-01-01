@@ -15,9 +15,9 @@ managed_tmp:
 # change. athena/overnight-load-2026-12.md in the fleet repo has the results and
 # the steps for loosening; tailnet-41 tracks that work.
 #
-# The limit counts capacity units, not agents: 32 units run 8 coders, epic phases,
-# or landers (4 units each, see queue.role_weights in sase.yml), or 32 planners or
-# researchers (1 unit each).
+# The limit counts capacity units, not agents: 32 units run 32 planners or researchers
+# (1 unit each). Workers (coders, epic phases, and landers) hold 4 each in sase, bob-cli
+# and dev, and stop at 24 units, so 6 at a time (see roles.worker in sase.yml).
 max_running_agents: 32
 agent_scope:
   slice: sase-agents.slice

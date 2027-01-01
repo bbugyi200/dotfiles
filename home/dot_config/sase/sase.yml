@@ -52,12 +52,13 @@ bead:
   approved_launch:
     daily_cap: 1000000
     unreviewed_hold: 1000000
-# Capacity units that a coder, epic phase agent, or epic lander holds while it runs;
-# `toobig_split` and `refresh_docs` agents also hold the coder weight. Planners,
-# researchers, and everything else hold 1. Each machine's own file sets
-# max_running_agents in the same units, so change these numbers together.
-queue:
-  role_weights: { coder: 4, epic_phase: 4, epic_land: 4 }
+# Workers (coders, epic phases that build directly, epic landers, `toobig_split` and
+# `refresh_docs` agents) start only while they fit under this share of the machine's
+# max_running_agents, which keeps room for planners and researchers. A `%q` limit typed
+# in a prompt wins over it. Each project sets its own worker weight in its sase/sase.yml:
+# 4 in sase, bob-cli and dev, 1 everywhere else. `sase role list -p <project>` shows both.
+roles:
+  worker: { capacity: 0.75x }
 commit_hooks:
   before: "sase_git_fix"
 file_hooks:

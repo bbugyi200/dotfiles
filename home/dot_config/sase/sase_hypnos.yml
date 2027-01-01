@@ -28,11 +28,11 @@ ace:
 memory:
   h1_title: "hypnos - Bryan Bugyi's MacBook Pro"
 
-# 4 capacity units: one coder, epic phase, or lander at a time (4 units each, see queue.role_weights in sase.yml), or
-# four planners or researchers (1 unit each). Further tasks wait their turn. Never set this below 4: a coder that uses
-# the default budget would then never start. Memory is this Mac's limit (8 GB, already swapping), not speed, so if it
-# gets slow, launch planners with `%q(w=2)` to run two at a time. A limit saved in the TUI (Ctrl+R in Launch Control)
-# wins over this until it is cleared there.
+# 4 capacity units: one coder, epic phase, or lander at a time (they hold 4 units each in sase, bob-cli and dev, see
+# roles.worker in sase.yml), or four planners or researchers (1 unit each). Further tasks wait their turn. Never set
+# this below 4: those workers would then never start. Memory is this Mac's limit (8 GB, already swapping), not speed, so
+# if it gets slow, launch planners with `%q(w=2)` to run two at a time. A limit saved in the TUI (Ctrl+R in Launch
+# Control) wins over this until it is cleared there.
 max_running_agents: 4
 
 # The gateway answers this machine's gates from Obsidian. The receiver listens

@@ -5,11 +5,11 @@ id:
 memory:
   h1_title: "apollo - Bryan Bugyi's Rendezvous Server"
 
-# 20 capacity units: 5 coders, epic phases, or landers at a time (4 units each, see
-# queue.role_weights in sase.yml), or 20 planners or researchers (1 unit each).
-# Further tasks wait their turn. Set explicitly here rather than relying on SASE's
-# default. A limit saved in the TUI (Ctrl+R in Launch Control) wins over this until it
-# is cleared there.
+# 20 capacity units: 20 planners or researchers (1 unit each). Workers (coders, epic
+# phases, and landers) hold 4 each in sase, bob-cli and dev, and stop at 15 units, so 3
+# at a time (see roles.worker in sase.yml). Further tasks wait their turn. Set
+# explicitly here rather than relying on SASE's default. A limit saved in the TUI
+# (Ctrl+R in Launch Control) wins over this until it is cleared there.
 max_running_agents: 20
 
 # Host-owned service procs for this machine. Telegram allows one getUpdates
