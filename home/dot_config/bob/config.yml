@@ -561,11 +561,6 @@ stats:
       from: beads
       value: /opened
       since: 2026-12-16
-    - id: beads_closed
-      label: Beads closed
-      from: beads
-      value: /closed
-      since: 2026-12-16
 
 # Task types: your vocabulary and its colors (docs/task-types.md PT12 in bob-cli).
 # A name outside this list still works, but menus stop suggesting it and
