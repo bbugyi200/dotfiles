@@ -215,27 +215,10 @@ macros:
     content: |-
       GitHub Actions is failing for the {{ repo }} repo. Can you run the `actstat` command to get more information about
       the failing jobs, diagnose the root cause of these failures, and then fix them?
-  bd/review_tasks:
-    input:
-      project:
-        type: line
-        default: sase
-    content: |-
-      Can you review all of the current task sase beads that are opened for
-      the "{{ project }}" project? There are currently too many open task beads for me to
-      review or approve right now. Can you help me complete the following sequence of
-      steps to address this?:
-
-      1. Select just seven that are definitely still relevant (or less if there are <7
-         relevant open task beads) and will provide the highest impact once addressed.
-      2. Close all of the other task beads with a good reason.
-      3. Set some sase variables to express which tasks out of the seven are most
-         important in ranked order.
   bea: "I want you to lead the design on this one. Just make sure it looks beautiful!"
   beau:
     "I want you to lead the design on this one. Make sure you design this feature so it
     is intuitive, reliable, and (last but not least) beautiful!"
-  codex3: "gpt-5.3-codex"
   codex: "codex/gpt-6.3-astra"
   grill:
     description:
@@ -251,36 +234,9 @@ macros:
       Don't propose your plan yourself. Once it validates, use `/sase_handoff` to have it reviewed by `{{ reviewers | join("`, then `") }}`. {% if reviewers | length > 1 %}Each{% else %}The{% endif %} reviewer should make only improvements it has high confidence in, use `/sase_var` to set `grill_notes` to a JSON list of one-line strings saying what it changed and why (`[]` if nothing), and then {% if reviewers | length > 1 %}hand off to the next reviewer with these same instructions. Only the last reviewer proposes the plan{% else %}propose the plan{% endif %}.
   if_so_plan: |-
     If so, use your /sase_plan skill to plan the appropriate changes.
-  m_agy: "%model:agy/gemini-4-hydrogen-high"
-  m_agy_pro: "%model:agy/gemini-4-neon-xhigh"
-  m_agy_pro_flash: "%{%m:agy/gemini-4-neon-xhigh | %m:agy/gemini-4-hydrogen-high}"
-  m_cheap: |-
-    %m:@cheaper
-  m_codex: "%model:#codex"
-  m_fable: "%m:claude/claude-fable-5"
-  m_flash: "#m_agy"
-  m_opus: "%model:opus"
   m_opus_codex: "%{%m:opus | %m:#codex}"
   m_opus_sonnet: "%{%m:opus | %m:sonnet}"
-  m_qwen: "%model:qwen3.6-plus"
-  m_sonnet: "%model:sonnet"
-  m_spark: "%model:codex/gpt-5.3-codex-spark"
   m_swarm: "%{%m:opus | %m:#codex | %m:agy/gemini-4-neon-xhigh}"
-  nvim: "Neovim (my neovim config lives in my chezmoi repo)"
-  perf: "Make sure your solution doesn't harm performance at all."
-  prs/compare:
-    input:
-      pr_a: int
-      pr_b: int
-      task_type: { type: line, default: "feature" }
-    snippet: prs
-    content: |
-      Can you help me compare PR #{{ pr_a }} with PR #{{ pr_b }}? Both of these PRs implement the same {{ task_type }}.
-      End your analysis with a recommendation on which PR you would recommend merging and why. Also, look for ways that
-      that we could improve the accepted PR by integrating parts of the rejected PRs changes (if the PR has a better
-      interface or better tests, for example). Do NOT attempt to merge the accepted PR or make any file changes. You job
-      is analysis ONLY!
-  rchat: "Review recent, related sase agent chats for context."
   research_and_plan:
     input:
       prompt:
@@ -291,41 +247,4 @@ macros:
       #research_swarm(lead_model=@xxlarge,gemini=true,image=true,image_model=codex/gpt-6.3-astra,grok=true,plan=true):: {{ prompt }}
 
       Can you do some research with the goal of helping me decide the best way to implement this? Also, critique this plan in general. Is this a good idea? Would you take a different approach? Make any adjustments to the requirements that you think are justified but clearly call these out. End your analysis with a recommended solution.
-  review_research_comments: |-
-    Review the $1.md file in the research sidecar repo for context and inspiration before planning. Make sure you also
-    review the annotations I left on this research file, which can be found in the ~/bob/ref/chat/$1.md file.
-  split_epic:
-    description: Split the <file_count> largest files of a particular <lang> into separate
-      files, each <=<max_line_count> lines long.
-    input:
-      repo:
-        type: line
-        default: this repository
-        description: The name of the repo that contains the files to be split.
-      file_count:
-        type: int
-        default: 10
-        description: The number of phases to create (one for each file that will be split).
-      lang:
-        type: word
-        default: Rust
-        description: The language of the files that will be split.
-      max_line_count:
-        type: int
-        default: 1500
-        description: The maximum number of lines that each file should be allowed to have.
-    content: |-
-      Can you help me identify the {{ file_count }} largest {{ lang }} files in {{ repo }} and then create an
-      epic plan using your /sase_plan skill with one phase of large size per file (so {{ file_count }} large
-      phases)?
-
-      - Each phase should depend on the previous so these agents run in a sequence. Each agent
-        should be tasked with splitting a single {{ lang }} file into multiple files, with the goal
-        of keeping each file <={{ max_line_count }} lines in length.
-      - Recommend an approach to splitting each file but make it clear to these agents that
-        they are responsible for planning the final split. In particular they may need to
-        adjust their approach based on how the file they were assigned looks when that agent
-        actually runs.
-  tale: |-
-    #plan %a:tale
   # keep-sorted end
