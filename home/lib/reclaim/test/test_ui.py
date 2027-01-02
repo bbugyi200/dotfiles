@@ -138,6 +138,26 @@ def test_verbose_shows_every_reason() -> None:
     assert "3 programs could only be partly inspected" in text
 
 
+def test_verbose_groups_what_one_rule_kept_for_one_reason() -> None:
+    report = _report()
+    folder = "/home/me/.local/state/bob-cli/plugin-backups"
+    rule, reason = "bob-plugin-backups", "newer than 14 days"
+    report.kept += [
+        Kept(rule, f"{folder}/{number}", reason, f"{folder}/{number}", MIB)
+        for number in range(74)
+    ]
+    report.kept.append(Kept(rule, f"{folder}/odd", "not named like a backup"))
+    text = screen(_host(), SPACE, report, Style(), verbose=True)
+    shown = "Bob plugin backups: 74 items in ~/.local/state/bob-cli/plugin-backups"
+    assert f"       74 MiB  {shown}\n" in text
+    assert text.count(reason) == 1
+    assert "plugin-backups/odd" in text
+    # Notes have no rule, so equal reasons do not merge them.
+    report.kept = [Kept("", name, "yours to judge") for name in ("a", "b")]
+    text = screen(_host(), SPACE, report, Style(), verbose=True)
+    assert text.count("yours to judge") == 2
+
+
 def test_empty_screen() -> None:
     text = screen(_host(), SPACE, Report(), Style())
     assert "Nothing worth deleting." in text

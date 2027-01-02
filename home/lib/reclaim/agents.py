@@ -15,6 +15,9 @@ from reclaim.model import MINUTE, Ask, Candidate, Host, Kept
 from reclaim.workspaces import find_program
 
 RULE = "finished-builds"
+# Reasons to keep a build that mean its agent is still at work.
+UNFINISHED = "its agent has not finished"
+FOLLOWED = "an agent still follows its run"
 _UNREAD = "SASE's agent list could not be read"
 # A scan asks about many folders at once. Nothing moves on an answer this old.
 _MAX_AGE = 2 * MINUTE
@@ -162,7 +165,7 @@ def find_finished_builds(session: Session) -> Iterator[Found]:
         return
     for name in names:
         path = os.path.join(root, name)
-        problem = _build_problem(session, agents, name)
+        problem = build_problem(session, agents, name)
         if problem:
             yield Kept(RULE, path, problem, path, recent=True)
             continue
@@ -170,16 +173,16 @@ def find_finished_builds(session: Session) -> Iterator[Found]:
 
 
 def _build_check(name: str) -> Callable[[Session], str]:
-    return lambda session: _build_problem(session, read_agents(session), name)
+    return lambda session: build_problem(session, read_agents(session), name)
 
 
 def watch_builds(session: Session) -> Ask:
     """Read the agents again, just before and just after the builds move."""
     agents = read_agents(session, fresh=True)
-    return lambda old, new: _build_problem(session, agents, os.path.basename(old))
+    return lambda old, new: build_problem(session, agents, os.path.basename(old))
 
 
-def _build_problem(session: Session, agents: Agents, name: str) -> str:
+def build_problem(session: Session, agents: Agents, name: str) -> str:
     """Why this build may still be needed, or "" once its run has ended."""
     host = session.host
     if agents.failure:
@@ -191,7 +194,7 @@ def _build_problem(session: Session, agents: Agents, name: str) -> str:
     if own and os.path.normpath(own) == os.path.join(targets_root(host), name):
         return "this run's own build output"
     if name in agents.scratch:
-        return "its agent has not finished"
+        return UNFINISHED
     year, month, day, clock = match.groups()
     stamp = f"20{year}{month}{day}{clock}"
     projects = host.path(".sase", "projects")
@@ -208,7 +211,7 @@ def _build_problem(session: Session, agents: Agents, name: str) -> str:
             if meta.get("launch_scratch_key") != name:
                 continue
             if run in agents.folders:
-                return "an agent still follows its run"
+                return FOLLOWED
             outcome = _read_json(os.path.join(run, "done.json")).get("outcome")
         except (OSError, ValueError):
             continue

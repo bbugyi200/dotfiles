@@ -16,7 +16,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any, Callable, NamedTuple
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 
 MIB = 1024**2
 GIB = 1024**3
@@ -36,6 +36,7 @@ SMALL_ROW = 20 * MIB
 EXIT_OK = 0
 EXIT_FAILED = 1
 EXIT_REFUSED = 2
+EXIT_SHORT = 3
 
 AGENT_MARKERS = (
     "SASE_AGENT",
@@ -135,6 +136,17 @@ class Host:
     snap_root: str = "/var/lib/snapd/snaps"
     apt_root: str = "/var/cache/apt/archives"
     loop_root: str = "/sys/block"
+    # Measured for the --where report only.
+    system_roots: tuple[str, ...] = (
+        "/opt",
+        "/swap.img",
+        "/swapfile",
+        "/usr",
+        "/var/cache",
+        "/var/crash",
+        "/var/lib",
+        "/var/log",
+    )
     system_bins: tuple[str, ...] = ("/usr/local/bin", "/opt/homebrew/bin")
     system_node_modules: tuple[str, ...] = (
         "/usr/lib/node_modules",
@@ -183,6 +195,7 @@ def real_host() -> Host:
     if host.mac:
         host.temp_roots = ("/private/tmp", "/private/var/tmp")
         host.crash_root = host.path("Library", "Logs", "DiagnosticReports")
+        host.system_roots = ()
     return host
 
 

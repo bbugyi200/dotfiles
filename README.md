@@ -739,20 +739,44 @@ question. Nothing is deleted before you answer.
   says what you would lose and asks once more.
 - **`?4`** lists the paths, sizes and ages in row 4 and why the rule chose them.
 
-| Command                           | Does                                                        |
-| --------------------------------- | ----------------------------------------------------------- |
-| `reclaim`                         | The screen above. Without a terminal, only the preview      |
-| `reclaim apollo`                  | The same on another machine, through `ssh`                  |
-| `reclaim -n`                      | Preview only                                                |
-| `reclaim -n -v`                   | Also lists every path, and why everything else stays        |
-| `reclaim --yes`                   | Deletes the Safe rows without asking                        |
-| `reclaim --yes --only muse-chats` | Deletes what that rule offers. Repeat `--only` for more     |
-| `reclaim --json`                  | A preview for scripts, or the result when used with `--yes` |
+| Command                           | Does                                                    |
+| --------------------------------- | ------------------------------------------------------- |
+| `reclaim`                         | The screen above. Without a terminal, only the preview  |
+| `reclaim apollo`                  | The same on another machine, through `ssh`              |
+| `reclaim -n`                      | Preview only                                            |
+| `reclaim -n -v`                   | Also lists every path, and why everything else stays    |
+| `reclaim --yes`                   | Deletes the Safe rows without asking                    |
+| `reclaim --yes --only muse-chats` | Deletes what that rule offers. Repeat `--only` for more |
+| `reclaim --need 30G`              | Cleans up without asking until 30 GiB is free, as below |
+| `reclaim --where`                 | Only reports what holds the most space                  |
+| `reclaim --json`                  | A preview for scripts, or the result of a cleanup       |
 
 `reclaim --help` lists the rule names. With `--yes`, without a terminal or in an agent's
 shell, `reclaim` prints `sudo` commands instead of running them. It exits with 0 when
 all is well, 1 when a deletion failed or another `reclaim` is running, and 2 for bad
-arguments or when it could not check what running programs use.
+arguments or when it could not check what running programs use. With `-v`, things that
+one rule kept for one reason share a line; `--json -v` lists each path.
+
+**`reclaim --need 30G`** is the one command for a full disk. It measures the free space
+on the disk that holds your home folder, and `30G` means 30 GiB.
+
+1. It deletes every Safe row, plus the rules Bryan has authorized: `temp-files`,
+   `landed-clones`, `browsers-models` and `other-caches`. Small rows are included, and
+   this step always finishes. The list is the `authorized` mark in `rules.py`.
+2. If that is not enough, it runs `disk-sweeper`, checks again, and then runs
+   `sase-cleanup`.
+3. If it is still short, it prints the `--where` report.
+
+It exits with 0 when the target is met and 3 when it is not. A deletion that failed is
+printed but does not change that. 1 means that another `reclaim` is running or that it
+was stopped, and 2 means a safety check failed. It never runs `sudo`.
+
+**`reclaim --where`** deletes nothing. It lists the 15 areas that would free the most,
+how long each has been idle, who owns it and what clears it, or says that nobody is
+known to. A file with hard links counts only where all of its links are in one area. The
+work is shared between up to eight processes and took 34 to 62 seconds on Apollo,
+depending on its load. If `--scan-seconds` runs out first, it says so and marks sizes
+that are too small with `+`. To name another owner, add a line to `areas.py`.
 
 Every item passes the same checks when it is found and again just before it goes: a real
 path inside its rule's folder, old enough, yours, not in use, and not holding a Git

@@ -78,6 +78,7 @@ class World:
             snap_root=str(self.top / "snaps"),
             apt_root=str(self.top / "apt"),
             loop_root=str(self.top / "block"),
+            system_roots=(),
             system_bins=(),
             system_node_modules=(),
         )

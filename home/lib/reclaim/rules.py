@@ -57,6 +57,9 @@ class Rule:
     verify: Verify | None = None
     # What is lost, named before a Your Call, sudo or slow row runs.
     loses: str = ""
+    # Bryan lets `--need` and agents run this rule without asking. Safe rules
+    # never need to ask.
+    authorized: bool = False
     # Many small entries, so scan it after everything else.
     last: bool = False
 
@@ -195,6 +198,7 @@ RULES = (
         Limits(DAY, links=True),
         finders.find_temp_files,
         loses="scratch left by tests and builds",
+        authorized=True,
     ),
     Rule(
         clones.RULE,
@@ -211,6 +215,7 @@ RULES = (
             "files that Git ignores in those clones, such as builds and local "
             "settings, and old commits that only the reflog remembers"
         ),
+        authorized=True,
     ),
     Rule(
         "crash-reports",
@@ -255,6 +260,7 @@ RULES = (
         Limits(30 * DAY, unused=True),
         finders.find_browsers_models,
         loses="large downloads that must be fetched again",
+        authorized=True,
     ),
     Rule(
         "other-caches",
@@ -266,6 +272,7 @@ RULES = (
         Limits(30 * DAY, unused=True),
         finders.find_other_caches,
         loses="cached app data, so those apps start slowly once",
+        authorized=True,
     ),
     Rule(
         "trash-installers",
@@ -334,3 +341,13 @@ RULES = (
 )
 
 BY_ID = {rule.id: rule for rule in RULES}
+
+
+def authorized_rules() -> list[str]:
+    """What `--need` always cleans: Safe rules and the ones Bryan authorized."""
+    return [rule.id for rule in RULES if rule.tier == SAFE or rule.authorized]
+
+
+def slow_cleaners() -> list[str]:
+    """What `--need` runs next, one at a time, while space is still short."""
+    return [rule.id for rule in RULES if rule.tier == SLOW]

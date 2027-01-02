@@ -402,7 +402,7 @@ def find_temp_files(session: Session) -> Iterator[Found]:
             yield name
             continue
         path = os.path.join(root, name)
-        problem = _temp_problem(root, name)
+        problem = temp_problem(root, name)
         if problem:
             unfit = problem == _NOT_LEFTOVER
             yield Kept("temp-files", path, problem, path, unfit=unfit)
@@ -411,7 +411,8 @@ def find_temp_files(session: Session) -> Iterator[Found]:
         yield Candidate("temp-files", (path,), root, check=check)
 
 
-def _temp_problem(root: str, name: str) -> str:
+def temp_problem(root: str, name: str) -> str:
+    """Why this is not scratch that `temp-files` may take, or ""."""
     service = temp_service(name)
     if service:
         return service
@@ -425,7 +426,7 @@ def _temp_problem(root: str, name: str) -> str:
 
 
 def _temp_check(root: str, name: str) -> Callable[[Session], str]:
-    return lambda session: _temp_problem(root, name)
+    return lambda session: temp_problem(root, name)
 
 
 # ---- crash reports ----

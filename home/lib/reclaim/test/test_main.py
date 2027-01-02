@@ -12,7 +12,7 @@ import pytest
 
 from reclaim import commands
 from reclaim import main as main_module
-from reclaim.main import App, Terminal, parse_args, set_up_path, ssh_command
+from reclaim.main import App, parse_args, set_up_path, ssh_command
 from reclaim.model import (
     DAY,
     EXIT_FAILED,
@@ -24,6 +24,7 @@ from reclaim.model import (
     SafetyScanError,
     Stopped,
 )
+from reclaim.terminal import Terminal
 from reclaim.test.conftest import World, ok
 
 

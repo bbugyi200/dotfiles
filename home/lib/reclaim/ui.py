@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import re
 import textwrap
 from dataclasses import dataclass, field
@@ -65,13 +66,13 @@ def short_path(path: str, home: str = "") -> str:
     return clean(path)
 
 
-def _fit(text: str, width: int) -> str:
+def fit(text: str, width: int) -> str:
     if len(text) <= width:
         return text
     return text[: max(0, width - 3)] + "..." if width > 3 else text[:width]
 
 
-def _fit_path(text: str, width: int) -> str:
+def fit_path(text: str, width: int) -> str:
     """Shorten the middle of a path, because both ends identify it."""
     if len(text) <= width:
         return text
@@ -99,7 +100,7 @@ def header(host: Host, space: Space, last: str, style: Style) -> list[str]:
         f" {bar}  {percent}% used",
     ]
     if last:
-        lines.append(" " + style.paint(_fit(last, WIDTH - 2), "2"))
+        lines.append(" " + style.paint(fit(last, WIDTH - 2), "2"))
     return lines
 
 
@@ -118,9 +119,9 @@ def _row_line(row: Row, style: Style) -> str:
         summary = "partial scan, " + summary
     number = f"{row.number:>3}" if row.number else "  -"
     size = human_size(row.size)
-    text = f"{_fit(row.title, 26):<26}{size:>10}   "
+    text = f"{fit(row.title, 26):<26}{size:>10}   "
     room = WIDTH - len(number) - 2 - len(text)
-    return f"{style.paint(number, '1')}  {text}{_fit(clean(summary), room)}".rstrip()
+    return f"{style.paint(number, '1')}  {text}{fit(clean(summary), room)}".rstrip()
 
 
 def _kept_order(entry: Kept) -> tuple[bool, bool, int]:
@@ -134,6 +135,30 @@ def _worth_showing(entry: Kept) -> bool:
     return entry.rule == "temp-files" and entry.recent
 
 
+def _grouped(kept: list[Kept]) -> list[Kept]:
+    """Merge entries that one rule kept for one reason. JSON still lists each."""
+    groups: dict[tuple[str, str], list[Kept]] = {}
+    for number, entry in enumerate(kept):
+        # Entries without a rule are notes, which stand alone.
+        key = (entry.rule or str(number), entry.reason)
+        groups.setdefault(key, []).append(entry)
+    merged = []
+    for (rule, reason), group in groups.items():
+        if len(group) == 1:
+            merged += group
+            continue
+        folders = {os.path.dirname(entry.path) for entry in group}
+        where = (
+            f" in {folders.pop()}" if len(folders) == 1 and "" not in folders else ""
+        )
+        title = BY_ID[rule].title if rule in BY_ID else rule
+        label = f"{title}: {len(group):,} items{where}"
+        sizes = [entry.size for entry in group if entry.size is not None]
+        size = sum(sizes) if sizes else None
+        merged.append(Kept(rule, label, reason, size=size))
+    return merged
+
+
 def _left_alone(report: Report, host: Host, verbose: bool, style: Style) -> list[str]:
     shown = sorted(report.kept, key=_kept_order)
     if not verbose:
@@ -141,8 +166,10 @@ def _left_alone(report: Report, host: Host, verbose: bool, style: Style) -> list
     if not shown:
         return []
     lines = ["", " " + style.paint("LEFT ALONE", "1;2")]
-    for entry in shown:
-        label = short_path(entry.label, host.home)
+    for entry in _grouped(shown) if verbose else shown:
+        label = short_path(entry.label, host.home).replace(
+            f" in {host.home}/", " in ~/"
+        )
         size = human_size(entry.size)
         if verbose:
             lines.append(f"{size:>13}  {label}")
@@ -150,10 +177,10 @@ def _left_alone(report: Report, host: Host, verbose: bool, style: Style) -> list
             continue
         reason = clean(entry.reason)
         if len(reason) <= WIDTH - 47:
-            lines.append(f"{size:>13}  {_fit_path(label, 30):<30}  {reason}")
+            lines.append(f"{size:>13}  {fit_path(label, 30):<30}  {reason}")
             continue
-        lines.append(f"{size:>13}  {_fit_path(label, WIDTH - 15)}")
-        lines.append(f"{'':>17}{_fit(reason, WIDTH - 17)}")
+        lines.append(f"{size:>13}  {fit_path(label, WIDTH - 15)}")
+        lines.append(f"{'':>17}{fit(reason, WIDTH - 17)}")
     return lines
 
 
