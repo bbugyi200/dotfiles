@@ -24,6 +24,7 @@ snippets:
   apc: "As a part of this change, $1"
   artt: "the \"$1\" sub-tab of the \"Artifacts\" tab"
   as: "agent session"
+  ass: "associated"
   atr: "agent tribe"
   atrp: "#[atr] panel"
   awe: "agent/workflow entry"
