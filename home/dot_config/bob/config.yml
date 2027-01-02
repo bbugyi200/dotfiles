@@ -69,19 +69,25 @@ agents:
   # The default machine: it owns every #agent request that names no machine, and it
   # refuses requests whose machine is unknown (docs/agents.md#writer-pin in bob-cli).
   writer: athena
-  # Let `%sase:auto` pick the allowed machine with the most free capacity and save the
-  # task under that machine's name. `capacity_pacing: false` on a row below keeps it out
-  # of the pick. See "Capacity pacing" in bob-cli docs/agents.md.
+  # Let `%sase:auto` pick the allowed machine with the most free capacity. A task that
+  # can start now is saved under that machine's name. `capacity_pacing: false` on a row
+  # below keeps it out of the pick. See "Capacity pacing" in bob-cli docs/agents.md.
   capacity_pacing: true
+  # Save `sase @auto` for a `#agent` task that is Blocked or waits for another task.
+  # The writer above picks its machine once nothing holds it. Needs a bob with
+  # `bob agents place` on every machine, and a sase-bob that calls it. To turn it off,
+  # set this to false: tasks that already say `@auto` still get a machine.
+  capacity_pacing_waits: true
   # Machines a task can name with `%sase:<machine>` or a `sase @<machine>` fence
-  # (`%sase:auto` picks one of these names when the task is saved). Only
-  # the named machine claims and runs the task; no other machine takes over if it is
-  # down or, like the Mac, often asleep. Every host reads this list, so update athena
-  # first when it changes. Each machine listed here must also run the bob_dispatch tick
-  # (sase_<machine>.yml). A machine whose hostname is not its `name` lists every hostname
-  # it goes by in `hosts`, lowercase with "-" for each dot. The Mac's hostname changes
-  # with its network. A bob older than 2026-12-26 ignores `hosts`, so tasks for the Mac
-  # would wait there with no error: update bob on the Mac before relying on its row.
+  # (`%sase:auto` picks one of these names, when the task is saved or, if it has to
+  # wait, when it can start). Only the named machine claims and runs the task; no other
+  # machine takes over if it is down or, like the Mac, often asleep. Every host reads
+  # this list, so update athena first when it changes. Each machine listed here must
+  # also run the bob_dispatch tick (sase_<machine>.yml). A machine whose hostname is not
+  # its `name` lists every hostname it goes by in `hosts`, lowercase with "-" for each
+  # dot. The Mac's hostname changes with its network. A bob older than 2026-12-26
+  # ignores `hosts`, so tasks for the Mac would wait there with no error: update bob on
+  # the Mac before relying on its row.
   machines:
     - name: athena
       label: home server
