@@ -48,7 +48,10 @@ _PROTECTED = (
     ".rustup",
     ".local/state/reclaim",
 )
+# The one folder inside a protected one that a rule may clean, by rule.
+_OPENED = {"finished-builds": ".cache/sase/tmp/cargo-targets"}
 _BARE_REPO = frozenset({"HEAD", "objects", "refs"})
+_HOLDS_REPO = "holds a Git repository"
 # BSD file flags: immutable or append-only, set by the user or the system, and
 # macOS "restricted".
 _LOCKED_FLAGS = 0x2 | 0x4 | 0x20000 | 0x40000 | 0x80000
@@ -141,6 +144,8 @@ class Session:
     memo: dict[str, Any] = field(default_factory=dict)
     # Held while filling `memo`, so that scan threads do not repeat slow work.
     lock: threading.RLock = field(default_factory=threading.RLock)
+    # The same for answers that can take many seconds, so others need not wait.
+    slow_lock: threading.RLock = field(default_factory=threading.RLock)
 
     @classmethod
     def start(cls, host: Host) -> Session:
@@ -195,9 +200,12 @@ class Limits:
     # Also require that no file inside was read within `age`.
     unused: bool = False
     git: bool = False
+    # Judge hard-linked files by mtime alone. Linking or unlinking another copy
+    # of a file, as uv does all day, updates the ctime of every copy.
+    links: bool = False
 
 
-def path_problem(session: Session, path: str, root: str) -> str:
+def path_problem(session: Session, path: str, root: str, rule: str = "") -> str:
     """Why `path` cannot be a target of a rule rooted at `root`, or ""."""
     host = session.host
     if not path.startswith("/") or os.path.normpath(path) != path:
@@ -206,8 +214,11 @@ def path_problem(session: Session, path: str, root: str) -> str:
         return "outside its rule's folder"
     if ".git" in path.split("/"):
         return "part of a Git repository"
+    opened = host.path(_OPENED[rule]) if rule in _OPENED else ""
     for name in _PROTECTED:
         kept = host.path(name)
+        if inside(opened, kept) and root == opened == os.path.dirname(path):
+            continue
         if path == kept or inside(path, kept) or inside(kept, path):
             return "a protected folder"
     try:
@@ -263,8 +274,11 @@ def _entry_problem(info: os.stat_result, session: Session) -> str:
 class _Walk:
     """Accumulates one `measure` call."""
 
-    def __init__(self, session: Session, now: float, cutoff: float | None) -> None:
+    def __init__(
+        self, session: Session, now: float, cutoff: float | None, links: bool
+    ) -> None:
         self.session = session
+        self.by_mtime = links
         self.now = now
         self.cutoff = cutoff
         self.size = 0
@@ -283,7 +297,12 @@ class _Walk:
         if changed > self.now + MINUTE:
             return "holds a file dated in the future"
         # Tools can write a future mtime. Only the kernel sets ctime.
-        newest = changed if info.st_mtime > self.now else max(info.st_mtime, changed)
+        future = info.st_mtime > self.now
+        linked = stat.S_ISREG(info.st_mode) and info.st_nlink > 1
+        mtime_only = self.by_mtime and linked and not future
+        newest = changed if future else max(info.st_mtime, changed)
+        if mtime_only:
+            newest = info.st_mtime
         self.newest = max(self.newest, newest)
         if self.cutoff is not None and newest > self.cutoff:
             return f"changed {human_age(self.now - newest)} ago"
@@ -298,7 +317,7 @@ class _Walk:
             seen = self.links.setdefault(key, [0, info.st_nlink, info.st_blocks * 512])
             seen[0] += 1
         # Moving a folder changes its own ctime but nothing below it.
-        ctime = info.st_ctime_ns if name else 0
+        ctime = info.st_ctime_ns if name and not mtime_only else 0
         text = (
             f"{name}\0{info.st_ino}\0{info.st_mode}\0{info.st_size}\0"
             f"{info.st_mtime_ns}\0{ctime}"
@@ -325,14 +344,22 @@ class _Walk:
         )
 
 
-def measure(session: Session, path: str, age: int | None = None) -> Facts:
+def measure(
+    session: Session,
+    path: str,
+    age: int | None = None,
+    links: bool = False,
+    clones: tuple[str, ...] = (),
+) -> Facts:
     """Walk a file or folder without following links.
 
     Stops at the first entry that means the tree must stay, including one that
-    changed within `age` seconds.
+    changed within `age` seconds. `links` is explained in `Limits`. `clones`
+    names the folders inside whose `.git` has been verified and may be measured.
     """
     now = session.host.now()
-    walk = _Walk(session, now, None if age is None else now - age)
+    walk = _Walk(session, now, None if age is None else now - age, links)
+    verified = {os.path.normpath(os.path.join(clone, ".git")) for clone in clones}
     top = os.lstat(path)
     problem = walk.add(top, "")
     folder_mode = stat.S_ISDIR(top.st_mode)
@@ -348,8 +375,9 @@ def measure(session: Session, path: str, age: int | None = None) -> Facts:
         except OSError:
             problem = "holds a folder that cannot be read"
             break
-        if _BARE_REPO <= {entry.name for entry in entries}:
-            problem = "holds a Git repository"
+        names = {entry.name for entry in entries}
+        if _BARE_REPO <= names and folder not in verified:
+            problem = _HOLDS_REPO
             break
         for count, entry in enumerate(entries):
             if count % 512 == 511:
@@ -360,11 +388,10 @@ def measure(session: Session, path: str, age: int | None = None) -> Facts:
             except OSError:
                 problem = "changed while being checked"
                 break
-            # uv leaves empty .git files in its cache. They are not repositories.
             if entry.name == ".git" and not (
-                stat.S_ISREG(info.st_mode) and info.st_size == 0
+                empty_marker(info) or (stat.S_ISDIR(info.st_mode) and name in verified)
             ):
-                problem = "holds a Git repository"
+                problem = _HOLDS_REPO
                 break
             problem = walk.add(info, name)
             if problem:
@@ -375,6 +402,11 @@ def measure(session: Session, path: str, age: int | None = None) -> Facts:
                     break
                 stack.append(name)
     return walk.facts(top, problem)
+
+
+def empty_marker(info: os.stat_result) -> bool:
+    """uv leaves empty .git files in its cache. They are not repositories."""
+    return stat.S_ISREG(info.st_mode) and info.st_size == 0
 
 
 def same_tree(before: Facts, after: Facts, moved: bool = False) -> bool:
@@ -406,7 +438,7 @@ def examine(
         return kept(candidate.paths[0], reason)
     facts = []
     for path in candidate.paths:
-        problem = path_problem(session, path, candidate.root)
+        problem = path_problem(session, path, candidate.root, candidate.rule)
         if not problem and session.programs().uses(path):
             problem = "in use by a running program"
         if not problem:
@@ -414,12 +446,14 @@ def examine(
         if problem:
             return kept(path, problem)
         try:
-            fact = measure(session, path, limits.age or None)
+            age = limits.age or None
+            fact = measure(session, path, age, limits.links, candidate.clones)
         except OSError:
             return kept(path, "changed while being checked")
         if fact.problem:
             recent = fact.problem.startswith("changed ")
-            return kept(path, fact.problem, recent=recent)
+            unfit = fact.problem == _HOLDS_REPO
+            return kept(path, fact.problem, recent=recent, unfit=unfit)
         facts.append(fact)
     item = Item(candidate, tuple(facts))
     now = session.host.now()
@@ -443,9 +477,10 @@ def drop_conflicts(
 ) -> None:
     """Remove items that touch a path a rule decided to keep, or already chose.
 
-    A kept path protects itself, its contents and every folder above it.
+    A kept path protects itself, its contents and every folder above it, unless
+    the rule only said that it is not the right one for that path.
     """
-    kept_paths = {entry.path for entry in kept if entry.path}
+    kept_paths = {entry.path for entry in kept if entry.path and not entry.unfit}
     kept_tree: set[str] = set()
     for path in kept_paths:
         add_with_parents(kept_tree, path)

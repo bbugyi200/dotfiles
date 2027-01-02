@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import socket
+import time
 from pathlib import Path
 
 import pytest
@@ -289,6 +290,68 @@ def test_hard_links_only_count_once_and_only_when_freed(world: World) -> None:
     assert measure(world.session(), str(folder)).size == pytest.approx(alone, abs=8192)
     os.link(big, world.home / "elsewhere")
     assert measure(world.session(), str(folder)).size < alone - 300_000
+
+
+def _linked(world: World) -> Path:
+    """A tree with one old file that has a second link and, like all, a new ctime."""
+    folder = _tree(world)
+    os.link(folder / "a" / "b", world.home / "elsewhere")
+    # Real time, so that ctimes are recent. Age alone is a day for folders too.
+    world.now = os.lstat(folder / "a" / "b").st_ctime + 1
+    world.age(folder / "a" / "b", DAY)
+    return folder
+
+
+def test_links_age_by_mtime_only_when_asked(world: World) -> None:
+    folder = _linked(world)
+    path = str(folder / "a" / "b")
+    session = world.session()
+    assert measure(session, path, DAY).problem.startswith("changed ")
+    assert measure(session, path, DAY, links=True).problem == ""
+    world.age(Path(path), DAY - 60)
+    fact = measure(session, path, DAY, links=True)
+    assert fact.problem == "changed 23 hours ago"
+    world.age(Path(path), -DAY)
+    # A future mtime says nothing, so its ctime counts even with two links.
+    assert measure(session, path, DAY, links=True).problem.startswith("changed ")
+    world.age(Path(path), DAY)
+    (world.home / "elsewhere").unlink()
+    assert measure(session, path, DAY, links=True).problem.startswith("changed ")
+
+
+def test_relinking_elsewhere_does_not_change_the_digest(world: World) -> None:
+    folder = _linked(world)
+    session = world.session()
+    before = measure(session, str(folder), links=True)
+    strict = measure(session, str(folder))
+    time.sleep(0.05)  # The kernel's clock for ctimes is coarse.
+    os.link(world.home / "elsewhere", world.home / "third")
+    assert same_tree(before, measure(session, str(folder), links=True))
+    assert not same_tree(strict, measure(session, str(folder)))
+    # A file with one link, or a future mtime, still counts by ctime.
+    (folder / "single").write_text("x")
+    before = measure(session, str(folder), links=True)
+    time.sleep(0.05)
+    os.chmod(folder / "single", 0o600)
+    os.chmod(folder / "single", 0o644)
+    after = measure(session, str(folder), links=True)
+    assert before.digest != after.digest
+
+
+def test_clones_are_measured_only_where_verified(world: World) -> None:
+    folder = _tree(world)
+    for name in ("one", "two"):
+        (folder / name).mkdir()
+        git(folder / name, "init", "-q")
+    session = world.session()
+    path = str(folder)
+    assert measure(session, path, clones=("one", "two")).problem == ""
+    assert measure(session, path, clones=("one",)).problem == "holds a Git repository"
+    bare = folder / "one" / ".git" / "extra"
+    bare.mkdir()
+    git(bare, "init", "-q", "--bare", ".")
+    both = measure(session, path, clones=("one", "two"))
+    assert both.problem == "holds a Git repository"
 
 
 def test_deadline_stops_a_walk(world: World) -> None:

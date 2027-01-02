@@ -18,11 +18,15 @@ from dataclasses import dataclass, field
 from typing import Any, Callable
 
 from reclaim.guards import Limits, Session, examine, measure, same_tree
-from reclaim.model import SAFE, Facts, Host, Item, Kept
+from reclaim.model import SAFE, Ask, Facts, Host, Item, Kept
 
 _FULL = (errno.ENOSPC, errno.EDQUOT)
 _BATCH = 1000
 _MANIFESTS = {"manifest.new", "manifest.json"}
+# Looks once for everything that could still need an item, then answers for each.
+Watch = Callable[[Session], Ask]
+# Why clones, named by their folder and the paths inside it, may not be deleted.
+Verify = Callable[[Session, str, "tuple[str, ...]"], str]
 
 
 def rename_new(source: str, target: str) -> None:
@@ -46,6 +50,9 @@ class Leftover:
     folder: str
     size: int
     names: list[str]
+    # Where each name came from, and the verified clones inside it.
+    sources: list[str] = field(default_factory=list)
+    clones: list[tuple[str, ...]] = field(default_factory=list)
 
 
 @dataclass
@@ -82,6 +89,7 @@ class _Slot:
                     "names": names,
                     "size": item.size,
                     "inodes": [[fact.dev, fact.ino] for fact in item.facts],
+                    "clones": list(item.candidate.clones),
                 }
                 for item, names in items
             ],
@@ -213,7 +221,10 @@ class Trash:
             left = Leftover(str(record["rule"]), folder, 0, [])
             present = set(os.listdir(folder)) - {"manifest.json"}
             for item in record["items"]:
-                for name, inode in zip(item["names"], item["inodes"]):
+                clones = tuple(str(clone) for clone in item.get("clones", []))
+                for name, inode, source in zip(
+                    item["names"], item["inodes"], item["from"]
+                ):
                     if name not in present:
                         continue
                     found = os.lstat(os.path.join(folder, name))
@@ -221,6 +232,8 @@ class Trash:
                         return None
                     present.discard(name)
                     left.names.append(name)
+                    left.sources.append(str(source))
+                    left.clones.append(clones)
             if present or not left.names:
                 return None
             return left
@@ -246,6 +259,7 @@ class Deleter:
         items: list[Item],
         after_move: Callable[[Session], str] | None = None,
         group: int = _BATCH,
+        watch: Watch | None = None,
     ) -> Outcome:
         """Delete items in batches, checking each one again first."""
         outcome = Outcome()
@@ -265,11 +279,14 @@ class Deleter:
                     outcome.kept.append(again)
                 else:
                     ready.append(again)
+            if watch and ready:
+                self.progress("looking for anything that still needs it")
+                ready = self._unneeded(watch(self.session), ready, outcome)
             if not ready:
                 continue
             self.progress(f"deleting {done} of {len(items)}")
             try:
-                self._delete(rule, ready, after_move, outcome)
+                self._delete(rule, limits, ready, after_move, watch, outcome)
             except OSError as exc:
                 if exc.errno in _FULL and tier == SAFE:
                     self._unlink(limits, ready, outcome)
@@ -279,6 +296,18 @@ class Deleter:
                     outcome.errors.append(str(exc))
                     outcome.halted = "the private trash folder cannot be used"
         return outcome
+
+    def _unneeded(self, ask: Ask, items: list[Item], outcome: Outcome) -> list[Item]:
+        ready = []
+        for item in items:
+            reasons = [ask(path, path) for path in item.paths]
+            reason = next(filter(None, reasons), "")
+            if reason:
+                path = item.paths[0]
+                outcome.kept.append(Kept(item.candidate.rule, path, reason, path))
+            else:
+                ready.append(item)
+        return ready
 
     def _batches(self, items: list[Item], group: int) -> list[list[Item]]:
         """Split items so one checkout's moves share one workspace check."""
@@ -313,8 +342,10 @@ class Deleter:
     def _delete(
         self,
         rule: str,
+        limits: Limits,
         items: list[Item],
         after_move: Callable[[Session], str] | None,
+        watch: Watch | None,
         outcome: Outcome,
     ) -> None:
         slot = _Slot(self.trash, rule)
@@ -332,7 +363,7 @@ class Deleter:
                         raise
                     reason = f"could not be moved ({exc.strerror})"
                     self._put_back(slot, item, slot.moved[-1][1], reason, outcome)
-            self._recheck(slot, after_move, outcome)
+            self._recheck(slot, limits, after_move, watch, outcome)
             if slot.moved:
                 slot.write("ready", slot.moved)
         except BaseException:
@@ -356,10 +387,14 @@ class Deleter:
     def _recheck(
         self,
         slot: _Slot,
+        limits: Limits,
         after_move: Callable[[Session], str] | None,
+        watch: Watch | None,
         outcome: Outcome,
     ) -> None:
         """Look for anything that started using an item while it was moving."""
+        # First, because it can be slow and the other answers must be fresh.
+        ask = watch(self.session) if watch and slot.moved else None
         self.session.programs(fresh=True)
         self._refresh_workspaces([item for item, _ in slot.moved])
         halted = after_move(self.session) if after_move else ""
@@ -374,18 +409,22 @@ class Deleter:
                     break
                 if programs.uses(path) or programs.uses(new):
                     reason = "a program started using it"
-                elif not self._unchanged(before, new):
+                elif not self._unchanged(before, new, limits, item.candidate.clones):
                     reason = "changed while it was being moved"
                 elif os.path.lexists(path):
                     reason = "something new appeared in its place"
                 else:
                     reason = self.session.workspaces.problem(path)
+                    if ask and not reason:
+                        reason = ask(path, new)
             if reason:
                 self._put_back(slot, item, names, reason, outcome)
 
-    def _unchanged(self, before: Facts, staged: str) -> bool:
+    def _unchanged(
+        self, before: Facts, staged: str, limits: Limits, clones: tuple[str, ...]
+    ) -> bool:
         try:
-            after = measure(self.session, staged)
+            after = measure(self.session, staged, links=limits.links, clones=clones)
         except OSError:
             return False
         return not after.problem and same_tree(before, after, moved=True)
@@ -426,7 +465,12 @@ class Deleter:
             outcome.freed += item.size
             outcome.deleted += 1
 
-    def finish(self, left: Leftover) -> Outcome:
+    def finish(
+        self,
+        left: Leftover,
+        watch: Watch | None = None,
+        verify: Verify | None = None,
+    ) -> Outcome:
         """Delete a slot that an earlier run had already checked."""
         outcome = Outcome()
         reason = ""
@@ -435,6 +479,15 @@ class Deleter:
             reason = "changed since the list was made"
         elif self.session.programs(fresh=True).uses(left.folder):
             reason = "in use by a running program"
+        staged = [os.path.join(left.folder, name) for name in left.names]
+        if verify and not reason:
+            # Time has passed, so what made the clones safe to delete may not hold.
+            for path, clones in zip(staged, left.clones):
+                reason = reason or verify(self.session, path, clones)
+        if watch and not reason:
+            ask = watch(self.session)
+            for path, source in zip(staged, left.sources):
+                reason = reason or ask(source, path)
         if reason:
             outcome.kept.append(Kept(left.rule, left.folder, reason, left.folder))
             return outcome
@@ -457,11 +510,11 @@ def _holds_nothing(folder: str) -> bool:
 def leftover_size(session: Session, left: Leftover) -> str:
     """Measure a verified slot. Returns why it must stay, or ""."""
     total = 0
-    for name in left.names:
+    for name, clones in zip(left.names, left.clones):
         path = os.path.join(left.folder, name)
         if session.programs().uses(path):
             return "in use by a running program"
-        fact = measure(session, path)
+        fact = measure(session, path, clones=clones)
         if fact.problem:
             return fact.problem
         total += fact.size

@@ -332,3 +332,25 @@ def test_after_move_check_halts_the_rule(world: World) -> None:
     )
     assert outcome.halted == "Muse is running"
     assert sorted(os.listdir(world.home / "caches")) == ["one", "two"]
+
+
+def test_relinked_scratch_survives_both_rechecks(world: World) -> None:
+    """uv links the same file elsewhere during the scan and during the move."""
+    limits = Limits(DAY, links=True)
+    path = world.file("caches/env/lib.py")
+    os.link(path, world.home / "first")
+    session = world.session()
+    candidate = Candidate("temp-files", (str(path.parent),), str(world.home / "caches"))
+    item = examine(session, candidate, limits)
+    assert isinstance(item, Item)
+    os.link(world.home / "first", world.home / "second")
+
+    def relink() -> None:
+        name = "third" if path.exists() else "fourth"
+        if not (world.home / name).exists():
+            os.link(world.home / "first", world.home / name)
+
+    world.on_scan = relink
+    outcome = world.deleter(session).run("temp-files", YOUR_CALL, limits, [item])
+    assert (outcome.deleted, outcome.kept) == (1, [])
+    assert (world.home / "fourth").exists()

@@ -37,7 +37,7 @@ def _swap(monkeypatch: pytest.MonkeyPatch, rule: str, **changes: object) -> None
 
 
 def test_ids_are_unique_and_every_risky_rule_names_a_loss() -> None:
-    assert len(BY_ID) == len(RULES) == 18
+    assert len(BY_ID) == len(RULES) == 20
     for rule in RULES:
         assert rule.where and rule.reason
         assert rule.tier == "safe" or rule.loses, rule.id

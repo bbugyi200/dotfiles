@@ -46,6 +46,10 @@ AGENT_MARKERS = (
 )
 
 
+# Asks, with an item's old and new path, why it must stay. "" lets it go.
+Ask = Callable[[str, str], str]
+
+
 class OutOfTime(Exception):
     """The scan deadline passed before a measurement finished."""
 
@@ -213,6 +217,9 @@ class Candidate:
     git_probe: str = ""
     # A plain file that a full disk may force us to unlink in place.
     direct: bool = False
+    # Clones inside, as paths relative to the target, whose Git work is saved
+    # elsewhere. Any other repository keeps the target.
+    clones: tuple[str, ...] = ()
 
 
 @dataclass
@@ -252,6 +259,8 @@ class Kept:
     recent: bool = False
     # Always worth a line under LEFT ALONE.
     notable: bool = False
+    # Only says that this rule is the wrong one, so another rule may still offer it.
+    unfit: bool = False
 
 
 @dataclass

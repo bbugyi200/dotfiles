@@ -10,11 +10,12 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import Callable
 
-from reclaim import commands, finders, muse, projects
+from reclaim import agents, clones, commands, finders, muse, projects
 from reclaim.finders import Found
 from reclaim.guards import Limits, Session
 from reclaim.model import (
     DAY,
+    MINUTE,
     SAFE,
     SLOW,
     SUDO,
@@ -25,6 +26,7 @@ from reclaim.model import (
     Row,
     human_age,
 )
+from reclaim.trash import Verify, Watch
 
 Finder = Callable[[Session], Iterator[Found]]
 Chooser = Callable[
@@ -49,6 +51,10 @@ class Rule:
     find: Finder | None = None
     # Decides about the rule's items as a group once all of them are known.
     choose: Chooser | None = None
+    # Looks for remaining users of its items, just before and just after a move.
+    watch: Watch | None = None
+    # Checks clones again when an interrupted run is finished later.
+    verify: Verify | None = None
     # What is lost, named before a Your Call, sudo or slow row runs.
     loses: str = ""
     # Many small entries, so scan it after everything else.
@@ -169,15 +175,42 @@ RULES = (
         Limits(7 * DAY, git=True),
     ),
     Rule(
+        agents.RULE,
+        "Finished agents' builds",
+        SAFE,
+        "~/.cache/sase/tmp/cargo-targets",
+        "the agent run that built each one has ended, and nothing follows it",
+        _counted("{n} from runs that ended"),
+        Limits(30 * MINUTE),
+        agents.find_finished_builds,
+        watch=agents.watch_builds,
+    ),
+    Rule(
         "temp-files",
         "Temporary files",
         YOUR_CALL,
         "/tmp and /var/tmp, when they are on disk",
         "named like test or build scratch and untouched for a day",
         _counted("{n} test and build leftovers"),
-        Limits(DAY),
+        Limits(DAY, links=True),
         finders.find_temp_files,
         loses="scratch left by tests and builds",
+    ),
+    Rule(
+        clones.RULE,
+        "Landed clones",
+        YOUR_CALL,
+        "clones in /tmp and /var/tmp, when they are on disk",
+        "untouched for a day, and GitHub has every commit and staged change",
+        _counted("{n} with their Git work on GitHub"),
+        Limits(DAY, links=True),
+        clones.find_landed_clones,
+        watch=clones.watch_clones,
+        verify=clones.saved_problem,
+        loses=(
+            "files that Git ignores in those clones, such as builds and local "
+            "settings, and old commits that only the reflog remembers"
+        ),
     ),
     Rule(
         "crash-reports",

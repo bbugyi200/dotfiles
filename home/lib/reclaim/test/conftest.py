@@ -49,11 +49,18 @@ class World:
         self.on_scan: Callable[[], None] | None = None
         self.mounts = MOUNTS
         self.spaces: list[dict[str, Any]] = []
+        # What `sase agent list` prints, or None when it fails.
+        self.agents: list[dict[str, Any]] | None = []
+        # What GitHub answers for each "owner/name".
+        self.github: dict[str, Path] = {}
         self.calls: list[list[str]] = []
         self.replies: dict[str, Reply] = {"sase": self._sase}
         git = shutil.which("git")
         assert git
         os.symlink(git, self.bin / "git")
+        find = shutil.which("find")
+        assert find
+        os.symlink(find, self.bin / "find")
         self.program("sase")
         self.host = Host(
             home=str(self.home),
@@ -103,12 +110,29 @@ class World:
         words = list(argv)
         name = os.path.basename(words[0])
         self.calls.append([name, *words[1:]])
-        if name == "git":
+        if name == "git" and "ls-remote" in words:
+            return self._ls_remote(words, env or {})
+        if name in ("git", "find"):
             return run_command(words, timeout, env)
         reply = self.replies.get(name)
         return reply(words) if reply else Result(127, "", "no such fake")
 
+    def _ls_remote(self, words: list[str], env: dict[str, str]) -> Result:
+        """Answer for GitHub from a local repository, and never use the network."""
+        assert env["GIT_TERMINAL_PROMPT"] == "0"
+        assert words[1:3] == ["-C", "/"]
+        for name, server in self.github.items():
+            url = f"https://github.com/{name}.git"
+            if url in words:
+                words[words.index(url)] = str(server)
+                return run_command(words, 20, {**env, "GIT_ALLOW_PROTOCOL": "file"})
+        return Result(128, "", "not found")
+
     def _sase(self, argv: list[str]) -> Result:
+        if argv[1:3] == ["agent", "list"]:
+            if self.agents is None:
+                return Result(1, "", "no")
+            return ok(json.dumps(self.agents))
         if argv[1:3] != ["workspace", "list"]:
             return Result(1, "", "unexpected")
         roots = [{"root_dir": self.host.workspaces_root}]
@@ -148,6 +172,16 @@ class World:
 
     def deleter(self, session: Session) -> Deleter:
         return Deleter(session, Trash(self.host), lambda text: None)
+
+    def run_folder(self, stamp: str, key: str, outcome: str = "") -> Path:
+        """One agent run's artifacts. `stamp` is YYYYMMDDHHMMSS."""
+        folder = self.home / ".sase/projects/app/artifacts/ace-run"
+        folder = folder / stamp[:6] / stamp[6:8] / stamp
+        self.text(folder / "agent_meta.json", json.dumps({"launch_scratch_key": key}))
+        self.text(folder / "raw_prompt.md", "do the work")
+        if outcome:
+            self.text(folder / "done.json", json.dumps({"outcome": outcome}))
+        return folder
 
     def checkout(self, number: int = 7, **changes: Any) -> Path:
         """A numbered SASE checkout that passes every check unless changed."""

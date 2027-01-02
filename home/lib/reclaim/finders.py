@@ -362,10 +362,15 @@ _TEMP_LEFTOVERS = re.compile(
     r"|playwright-artifacts-\w+"
     r"|\.?(?:org\.chromium\.Chromium|com\.google\.Chrome)\.\w{6}"
 )
+_NOT_LEFTOVER = "not a recognized test or build leftover"
 _SASE_TESTS = re.compile(r"sase-[0-9a-f]{8}")
 
 
-def find_temp_files(session: Session) -> Iterator[Found]:
+def temp_entries(session: Session) -> Iterator[tuple[str, str | Kept]]:
+    """Each temporary folder with the name of everything in it that is ours.
+
+    A folder that is not on this disk comes with the reason instead.
+    """
     for root in session.host.temp_roots:
         try:
             info = os.lstat(root)
@@ -374,33 +379,49 @@ def find_temp_files(session: Session) -> Iterator[Found]:
         if info.st_dev != session.home_dev:
             kind, _ = session.mounts.holding(root)
             reason = "in memory, not on disk" if kind == "tmpfs" else "on another disk"
-            yield Kept("temp-files", root, reason)
+            yield root, Kept("temp-files", root, reason)
             continue
         for name in _names(root):
-            path = os.path.join(root, name)
             try:
-                if os.lstat(path).st_uid != session.host.uid:
-                    continue
+                if os.lstat(os.path.join(root, name)).st_uid == session.host.uid:
+                    yield root, name
             except OSError:
                 continue
-            problem = _temp_problem(root, name)
-            if problem:
-                yield Kept("temp-files", path, problem, path)
-                continue
-            check = _temp_check(root, name)
-            yield Candidate("temp-files", (path,), root, check=check)
+
+
+def temp_service(name: str) -> str:
+    """Why nothing may ever delete this temporary name, or ""."""
+    if name in _TEMP_PROTECTED or name.startswith(_TEMP_PROTECTED_PREFIXES):
+        return "belongs to a running service"
+    return ""
+
+
+def find_temp_files(session: Session) -> Iterator[Found]:
+    for root, name in temp_entries(session):
+        if isinstance(name, Kept):
+            yield name
+            continue
+        path = os.path.join(root, name)
+        problem = _temp_problem(root, name)
+        if problem:
+            unfit = problem == _NOT_LEFTOVER
+            yield Kept("temp-files", path, problem, path, unfit=unfit)
+            continue
+        check = _temp_check(root, name)
+        yield Candidate("temp-files", (path,), root, check=check)
 
 
 def _temp_problem(root: str, name: str) -> str:
-    if name in _TEMP_PROTECTED or name.startswith(_TEMP_PROTECTED_PREFIXES):
-        return "belongs to a running service"
+    service = temp_service(name)
+    if service:
+        return service
     if _TEMP_LEFTOVERS.fullmatch(name):
         return ""
     if _SASE_TESTS.fullmatch(name):
         inner = _names(os.path.join(root, name))
         if inner and all(_TEMP_LEFTOVERS.fullmatch(child) for child in inner):
             return ""
-    return "not a recognized test or build leftover"
+    return _NOT_LEFTOVER
 
 
 def _temp_check(root: str, name: str) -> Callable[[Session], str]:

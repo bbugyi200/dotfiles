@@ -413,7 +413,7 @@ class App:
         rule = BY_ID[row.rule]
         outcomes = []
         for left in row.leftovers:
-            outcomes.append(deleter.finish(left))
+            outcomes.append(deleter.finish(left, rule.watch, rule.verify))
         if row.rule == muse.RULE and row.items:
             self._row_progress("waiting for Muse to exit")
             problem = muse.wait_for_muse(session, self.sleep)
@@ -431,7 +431,11 @@ class App:
                     )
                 )
         elif row.items:
-            outcomes.append(deleter.run(rule.id, rule.tier, rule.limits, row.items))
+            outcomes.append(
+                deleter.run(
+                    rule.id, rule.tier, rule.limits, row.items, watch=rule.watch
+                )
+            )
         for outcome in outcomes:
             result.add(rule.id, outcome.freed, outcome.deleted)
             result.kept += outcome.kept

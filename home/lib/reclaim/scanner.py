@@ -244,6 +244,7 @@ def _build(
             kept += extra
         found[rule.id] = items
     drop_conflicts(found, kept, kept.append)
+    kept = _settled(found, kept)
     leftovers, interrupted = trash.interrupted()
     kept += interrupted
     report = Report()
@@ -280,6 +281,18 @@ def _build(
         row.number = number
     report.kept = kept
     return report
+
+
+def _settled(found: dict[str, list[Item]], kept: list[Kept]) -> list[Kept]:
+    """Drop what one rule said about a path once a fitting rule has judged it."""
+    judged = {path for items in found.values() for item in items for path in item.paths}
+    judged |= {entry.path for entry in kept if entry.path and not entry.unfit}
+    settled: dict[tuple[str, str, str], Kept] = {}
+    for entry in kept:
+        if not (entry.unfit and entry.path in judged):
+            # Rules that share a folder can keep the same thing for one reason.
+            settled.setdefault((entry.label, entry.reason, entry.path), entry)
+    return list(settled.values())
 
 
 def _title(rule: Rule, items: list[Item]) -> str:
