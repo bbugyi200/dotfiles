@@ -96,6 +96,7 @@ snippets:
   keyy: "a new `$1` keymap"
   keyyy: "the new `$1` / `$2` keymaps"
   logp: "This issue is occurring on another machine that uses the ../sase-google plugin. I've saved a `sase logs` logpack to the ~/tmp/$1/ directory to help you figure this out."
+  lowkey: "in as few keypresses as possible"
   ma: "model alias"
   mach: "on my $1 machine"
   mf: "memory file"
