@@ -93,7 +93,7 @@ def _node_modules(session: Session) -> list[str]:
     if os.path.isdir(installs):
         for name in os.listdir(installs):
             tops.append(os.path.join(installs, name, "node_modules"))
-    for root in (host.path("projects"), host.workspaces_root):
+    for root in (host.path("projects"), *host.workspaces_roots):
         tops += _search(session, root)
     found = []
     stack = [top for top in tops if os.path.isdir(top)]

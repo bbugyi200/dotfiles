@@ -328,6 +328,21 @@ def test_browser_pins_and_age(world: World) -> None:
     assert reasons(report)["huggingface"] == "changed 29 days ago"
 
 
+def test_mac_workspace_tool_keeps_its_browser(world: World) -> None:
+    world.host.system = "darwin"
+    world.mounts = "/dev/disk3s5 on /System/Volumes/Data (apfs, local, strictatime)\n"
+    checkout = world.home / "Library/Application Support/sase/workspaces/me/app/app_7"
+    revisions = checkout / "node_modules/puppeteer-core/lib/cjs/puppeteer/revisions.js"
+    world.text(revisions, "chrome: '5.0.0.1'")
+    world.file(".cache/puppeteer/chrome/mac-5.0.0.1/chrome")
+    world.file(".cache/puppeteer/chrome/mac-4.0.0.1/chrome")
+    report = scan(world, "browsers-models")
+    assert names(report, "browsers-models") == ["mac-4.0.0.1"]
+    assert (
+        reasons(report)["chrome mac-5.0.0.1"] == "an installed tool needs this version"
+    )
+
+
 def test_unreadable_pins_keep_every_browser(world: World) -> None:
     cache = world.home / ".cache/ms-playwright"
     world.text(world.home / "tool/browsers.json", "{")

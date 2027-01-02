@@ -16,7 +16,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any, Callable, NamedTuple
 
-VERSION = "1.1.0"
+VERSION = "1.1.1"
 
 MIB = 1024**2
 GIB = 1024**3
@@ -174,6 +174,14 @@ class Host:
     @property
     def workspaces_root(self) -> str:
         return self.path(".local", "state", "sase", "workspaces")
+
+    @property
+    def workspaces_roots(self) -> tuple[str, ...]:
+        """All the places SASE keeps numbered checkouts on this machine."""
+        if self.mac:
+            library = self.path("Library", "Application Support", "sase", "workspaces")
+            return self.workspaces_root, library
+        return (self.workspaces_root,)
 
     @property
     def agent_shell(self) -> bool:

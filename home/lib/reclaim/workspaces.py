@@ -21,7 +21,7 @@ class Workspaces:
     def __init__(self, host: Host) -> None:
         self.host = host
         self.rows: list[dict[str, Any]] = []
-        self.roots: set[str] = {host.workspaces_root}
+        self.roots = set(host.workspaces_roots)
         # The user's own clones that SASE also lists, such as ones in ~/projects.
         self.clones: dict[str, dict[str, Any]] = {}
         self.failure = "SASE's workspace list has not been read"
@@ -45,7 +45,7 @@ class Workspaces:
         if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
             return
         self.rows = rows
-        self.roots = {self.host.workspaces_root} | {
+        self.roots = set(self.host.workspaces_roots) | {
             os.path.normpath(root) for root in roots if root.startswith("/")
         }
         folders = {str(row.get("checkout_dir") or ""): row for row in rows}

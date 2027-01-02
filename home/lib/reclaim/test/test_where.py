@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from reclaim import agents, where
-from reclaim.areas import NO_OWNER, Area
+from reclaim.areas import NO_CLEANER, NO_OWNER, Area
 from reclaim.model import DAY, EXIT_OK, HOUR, MIB, Kept
 from reclaim.test.conftest import World
 from reclaim.test.test_main import Screen, _run
@@ -166,6 +166,36 @@ def test_workspaces_say_why_they_stay(world: World) -> None:
     found = {os.path.basename(name): area for name, area in _areas(world).items()}
     assert "disk sweeper" in found["app_1"].clears
     assert "agent claimed or pinned" in found["app_2"].clears
+
+
+def test_mac_workspaces_have_their_own_areas(world: World) -> None:
+    world.host.system = "darwin"
+    sase = "Library/Application Support/sase"
+    root = f"{sase}/workspaces"
+    listed = f"{root}/me/app/app_7"
+    home = f"{root}/home-123/home_10"
+    unlisted = f"{root}/me/app/app_8"
+    for number, path in ((7, listed), (10, home)):
+        target = world.checkout(
+            number, checkout_dir=str(world.home / path), last_used_at=time.time() - DAY
+        )
+        world.file(target / "src/x")
+    world.file(f"{unlisted}/x")
+    world.file(f"{sase}/logs/x")
+
+    found = _areas(world)
+    assert {name for name in found if name.startswith(f"~/{root}")} == {
+        f"~/{listed}",
+        f"~/{home}",
+        f"~/{unlisted}",
+    }
+    for path in (listed, home):
+        area = found[f"~/{path}"]
+        assert (area.owner, area.clears) == ("SASE workspace", NO_CLEANER)
+    assert (
+        found[f"~/{unlisted}"].clears == "kept: in a workspace that SASE does not list"
+    )
+    assert found[f"~/{sase}/logs"].owner == "SASE"
 
 
 def test_temp_entries_and_what_a_cleanup_just_kept(world: World) -> None:

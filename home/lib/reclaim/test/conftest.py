@@ -186,7 +186,8 @@ class World:
 
     def checkout(self, number: int = 7, **changes: Any) -> Path:
         """A numbered SASE checkout that passes every check unless changed."""
-        folder = Path(self.host.workspaces_root) / "me" / "app" / f"app_{number}"
+        default = Path(self.host.workspaces_root) / "me" / "app" / f"app_{number}"
+        folder = Path(changes.get("checkout_dir", default))
         folder.mkdir(parents=True, exist_ok=True)
         row = {
             "checkout_dir": str(folder),

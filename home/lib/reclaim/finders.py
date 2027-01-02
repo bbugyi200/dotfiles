@@ -228,12 +228,12 @@ def find_test_vaults(session: Session) -> Iterator[Found]:
 def _scratch_path(host: Host) -> re.Pattern[str]:
     """Paths where only tests keep a vault."""
     agent = re.escape(host.path(".cache", "sase", "tmp", "agent-tmp"))
-    spaces = re.escape(host.workspaces_root)
+    spaces = "|".join(map(re.escape, host.workspaces_roots))
     return re.compile(
         rf"{agent}/[^/]+/.+"
         r"|(?:/private)?(?:/var)?/tmp/.+"
         r"|(?:/private)?/var/folders/[^/]+/[^/]+/T/.+"
-        rf"|{spaces}/.+/(?:tests/fixtures/.+|tmp[a-z0-9_]{{8}})"
+        rf"|(?:{spaces})/.+/(?:tests/fixtures/.+|tmp[a-z0-9_]{{8}})"
     )
 
 

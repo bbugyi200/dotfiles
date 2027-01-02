@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 import os
 import shutil
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
@@ -190,6 +192,27 @@ def test_unrelated_siblings_hold_the_folder(world: World, server: Path) -> None:
     found = reasons(report)
     for name in ("work", "deep", "link"):
         assert found[name] == "holds files outside its clones"
+
+
+def test_stray_file_reason_is_independent_of_scan_order(
+    world: World, server: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    top = world.temp / "deep"
+    _clone(server, top / "a/one")
+    world.file(top / "b/notes.txt")
+    session = world.session()
+    scandir = os.scandir
+
+    @contextmanager
+    def ordered(path: str) -> Iterator[list[os.DirEntry[str]]]:
+        with scandir(path) as entries:
+            yield sorted(entries, key=lambda entry: entry.name, reverse=reverse)
+
+    for reverse in (True, False):
+        with monkeypatch.context() as patch:
+            patch.setattr(os, "scandir", ordered)
+            result = clones.clones_in(session, str(top))
+        assert result == ((), "holds files outside its clones")
 
 
 def test_only_whole_clones_count(world: World, server: Path) -> None:

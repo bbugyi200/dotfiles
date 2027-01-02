@@ -122,7 +122,7 @@ _KNOWN = (
     _Known(
         "Downloads", "your downloads", "cleared by reclaim trash-installers, if you ask"
     ),
-    _Known("Library/Application Support/sase", "SASE", "nothing known clears it"),
+    _Known("Library/Application Support/sase/*", "SASE", NO_CLEANER),
     _Known("bob", "you (Bob vault)", _KEEP),
     _Known("org", "you", _KEEP),
     _Known("tmp/*", "you", _KEEP),
@@ -233,7 +233,7 @@ def find_areas(session: Session) -> list[Area]:
 def _home_areas(session: Session) -> Iterator[Area]:
     host = session.host
     projects = host.path("projects")
-    special = {projects, host.workspaces_root, agents.targets_root(host)}
+    special = {projects, *host.workspaces_roots, agents.targets_root(host)}
     yield from _projects(session, projects, _PROJECT_DEPTH)
     yield from _workspaces(session)
     yield from _builds(session)
@@ -266,21 +266,25 @@ def _projects(session: Session, folder: str, depth: int) -> Iterator[Area]:
 
 
 def _workspaces(session: Session) -> Iterator[Area]:
-    """SASE's numbered checkouts, which sit two folders below the root."""
+    """Numbered checkouts sit at owner/project/checkout or home-<id>/checkout."""
     spaces = session.workspaces
-    level = [spaces.host.workspaces_root]
-    for _ in range(3):
-        # A renamed owner leaves a link to the same checkouts behind.
-        level = [
-            path
-            for folder in level
-            for path, real in _children(folder, session.home_dev)
-            if real
-        ]
-    for path in level:
-        problem = spaces.problem(path)
-        clears = f"kept: {problem}" if problem else _IDLE_SPACE
-        yield Area(path, "SASE workspace", clears, [path])
+    listed = {str(row.get("checkout_dir")) for row in spaces.rows}
+    idle = NO_CLEANER if spaces.host.mac else _IDLE_SPACE
+    stack = [
+        (root, 0) for root in spaces.host.workspaces_roots if not os.path.islink(root)
+    ]
+    while stack:
+        folder, depth = stack.pop()
+        for path, real in _children(folder, session.home_dev):
+            # A renamed owner leaves a link to the same checkouts behind.
+            if not real:
+                continue
+            if depth < 2 and path not in listed:
+                stack.append((path, depth + 1))
+                continue
+            problem = spaces.problem(path)
+            clears = f"kept: {problem}" if problem else idle
+            yield Area(path, "SASE workspace", clears, [path])
 
 
 def _builds(session: Session) -> Iterator[Area]:

@@ -132,6 +132,8 @@ def clones_in(session: Session, top: str) -> tuple[tuple[str, ...], str]:
             near = (os.path.join(top, folder, name, ".git") for name in folders)
             found = clones or any(map(_marks_repo, near))
             return (), _STRAY if found else ""
+        # Visit siblings in name order even when scandir returns them differently.
+        folders.sort(reverse=True)
         stack += [(os.path.join(folder, name), within) for name in folders]
     return (tuple(sorted(clones)), problem) if clones else ((), "")
 
